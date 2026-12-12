@@ -1,5 +1,36 @@
 # GPU Connect Releases
 
+## [v1.0.10](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.0.10) — Security Patch & Agent Rebuild Latest
+
+**Release Date**: December 12, 2026
+
+### 🛡️ Security
+This release is a dedicated security patch that resolves 82 Python dependency vulnerabilities identified by `pip-audit` (including 30/31 Trivy findings in `requirements.txt` and `uv.lock`) as well as production npm vulnerabilities identified by Trivy and `npm audit`.
+
+**Backend (`pyproject.toml`, `uv.lock`, `requirements.txt`)**
+- Upgraded `pyjwt` (`2.13.0` → `2.15.1`, `>=2.15.1`) to resolve 15 critical, high, and moderate vulnerabilities (`CVE-2026-102268`, `CVE-2026-102266`, `CVE-2026-102267`, `CVE-2026-102271`, `CVE-2026-102272`, `CVE-2026-102273`, `CVE-2026-101917`, `CVE-2026-101918`, `CVE-2026-102265`, `CVE-2026-102269`, `CVE-2026-102270`, `CVE-2026-102274`, `CVE-2026-102275`, `CVE-2026-103001`, `GHSA-pxh4-856f-4h89`).
+- Upgraded `django` (`6.0.7` → `6.1.4`, `>=6.1.4`) and `sqlparse` (`0.5.5` → `0.6.1`) to resolve 13 Django and 9 sqlparse advisories including GeoDjango RCE (`CVE-2026-15307`), geometry DoS (`CVE-2026-15830`), and SQL parsing DoS/code execution (`CVE-2026-54284`, `CVE-2026-59893`, `CVE-2026-71491`, `CVE-2026-59894`, `CVE-2026-84305`).
+- Upgraded `djangorestframework` (`3.17.1` → `3.18.3`, `>=3.18.3`) to resolve 5 vulnerabilities (`CVE-2026-73228`, `CVE-2026-73229`, `CVE-2026-114138`, `CVE-2026-114136`, `CVE-2026-114137`).
+- Upgraded `aiohttp` (`3.14.3` → `3.14.5`, `>=3.14.5`) and `multidict` (`6.7.1` → `7.2.1`) to resolve 17 `aiohttp` advisories and `multidict` memory-leak DoS (`CVE-2026-104874`).
+- Upgraded `twisted` (`26.4.0` → `26.10.0`, `>=26.10.0`) and `autobahn` (`25.12.2` / `26.6.2` → `26.11.2`) to resolve 8 Twisted vulnerabilities (`CVE-2026-106454`, `CVE-2026-115774`–`CVE-2026-115778`, `CVE-2026-115877`, `CVE-2026-83813`, `GHSA-vpp8-g58w-m8mp`) and `autobahn` `CVE-2026-77528`; scoped `[tool.uv]` `environments` to `CPython` so `uv.lock` no longer retains stale PyPy-only `autobahn 25.12.2` entries.
+- Upgraded `urllib3` (`2.7.0` → `2.8.0`, `>=2.8.0`), `oauthlib` (`3.3.1` → `4.0.1`), `pyasn1` (`0.6.4` → `0.6.5`, `>=0.6.5`), `certifi` (`2026.6.17` → `2026.11.20`), and `msgpack` (`1.2.1` → `1.2.4`) to resolve the remaining TLS/proxy, PKCE/JSONP, ASN.1, CA bundle, and serialization advisories, and updated `cryptography` (`50.0.0` → `51.0.1`, `>=51.0.1`), achieving 0 vulnerabilities in `pip-audit`.
+
+**Frontend (`package.json`, `package-lock.json`)**
+- Upgraded `axios` to `^1.22.0` (in `dependencies` and `overrides`) to resolve 12 high and moderate vulnerabilities (`CVE-2026-101898`–`CVE-2026-101909`).
+- Upgraded `follow-redirects` to `^1.16.3` in `overrides` to resolve 3 high-severity credential/header bypass advisories (`GHSA-q3jh-wrc6-jgq8`, `GHSA-8r9p-f939-6h3c`, `GHSA-mrwp-f3q8-3g9p`).
+- Upgraded `react-router-dom` to `^7.18.1` (in `dependencies`) and `react-router` to `^8.5.4` (in `overrides`) to resolve 6 high-severity advisories, achieving 0 production vulnerabilities in `npm audit --omit=dev`.
+
+### 📦 Agent Downloads (Updated)
+The agent packages have been recompiled to bundle the updated dependencies and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
+
+| Platform | File |
+|----------|------|
+| Windows | `gpu-connect.exe` |
+| Linux | `gpu-connect-agent-linux.zip` |
+| macOS | `gpu-connect-agent-macos.zip` |
+
+---
+
 ## [v1.0.9](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.0.9) — Backend Security Patch
 
 **Release Date**: August 11, 2026
@@ -13,7 +44,7 @@ This release is a dedicated backend security patch that resolves 4 vulnerabiliti
 
 ---
 
-## [v1.0.8](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.0.8) — Frontend Security Patch & Agent Rebuild Latest
+## [v1.0.8](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.0.8) — Frontend Security Patch & Agent Rebuild
 
 **Release Date**: July 28, 2026
 
