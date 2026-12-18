@@ -7,81 +7,75 @@
 
 ![GPU Connect Demo — Model Marketplace, Streaming AI Playground, and Provider Analytics](docs/demo.gif)
 
-**GPU Connect** is a next-generation decentralized platform that connects AI researchers with idle GPU power. By leveraging a peer-to-peer architecture, it enables instant access to high-performance LLMs and compute resources at a fraction of cloud costs.
+**GPU Connect** is a decentralized compute marketplace that pairs AI inference workloads with idle GPU nodes over WebSockets, enabling live model discovery, streaming LLM responses, and automated credit settlement.
 
-## 🚀 Key Features
+## Key Capabilities
 
-*   **🎨 Premium Dark UI**: A completely redesigned "Midnight Gold" aesthetic featuring glassmorphism, smooth animations, and high-contrast typography for a professional experience.
-*   **🔒 Secure Provider Authentication**: **Browser-based token flow** replaces insecure password prompts. Agents authenticate via cryptographically secure tokens (`gpc_...`) managed from the dashboard.
-*   **💰 Provider Economy**: Earn credits ($0.80/job) for sharing your GPU. Detailed **Provider Analytics** dashboard features earnings charts, job history, model breakdown, and transaction logs.
-*   **🧠 Dynamic Marketplace**: Real-time discovery of available models. The platform automatically aggregates models (Llama 3, Mistral, Gemma) from all connected providers.
-*   **⚡ Zero-Config Agent**: Download the standalone agent (`.exe`), paste your token, and start earning. No Python or complex setup required.
-*   **📊 Live Real-Time Stats**: Watch the network pulse with live stats on active nodes, completed jobs, and earnings updating every second.
+* **Live Model Marketplace:** Aggregates available models (Llama, Mistral, Gemma, Qwen) across active provider nodes in real time.
+* **WebSocket Job Dispatch & Streaming:** Routes inference requests to assigned GPU nodes and streams generated tokens back to the client with low latency.
+* **Scoped Provider Authentication:** Agents authenticate via revocable `gpc_` tokens stored exclusively as SHA-256 hashes on the server.
+* **Credit Ledger & Analytics:** Tracks consumer deductions and provider payouts with daily earnings charts, job history, and per-model breakdowns.
+* **Cross-Platform Provider Agent:** Ships as a standalone `.exe` on Windows and automated service installers (`systemd` / `launchd`) on Linux and macOS.
 
-## 🛠️ Tech Stack
+## Tech Stack
 
-### Backend (The Brain)
-*   **Framework**: Python Django 5.0 + Django REST Framework
-*   **Real-time**: Django Channels (WebSockets) + Asyncio
-*   **Database**: PostgreSQL / SQLite (Dev)
-*   **Security**: SHA-256 Hashed Agent Tokens + JWT Context
+### Backend
+* **Framework:** Python 3.12+, Django 6.1, Django REST Framework
+* **Real-Time & Async:** Django Channels, Daphne (ASGI WebSockets), Redis (`channels-redis`), Celery
+* **Database:** PostgreSQL (`psycopg`), SQLite (local development)
+* **Auth & Security:** SimpleJWT, `django-allauth` (Google, GitHub, Microsoft OAuth), SHA-256 agent tokens, HMAC webhook verification
 
-### Frontend (The Face)
-*   **Framework**: React + TypeScript + Vite
-*   **Visualization**: Recharts for analytics (Area, Bar, Pie charts)
-*   **Styling**: Custom CSS Variables, Glassmorphism
-*   **State**: Real-time Polling + React Hooks
+### Frontend
+* **Core:** React 19, TypeScript, Vite 7, React Router
+* **UI & Data Visualization:** Recharts, Lucide React (`lucide-react`)
+* **Networking & State:** Axios, WebSockets, React Context & Hooks
 
-### Agent (The Muscle)
-*   **Core**: Python + Aiohttp
-*   **Auth**: Browser-based token flow + Local secure storage (`~/.gpuconnect/token`)
-*   **Distribution**: PyInstaller Standalone Executable
-*   **Discovery**: Auto-detects local Ollama models
+### Agent
+* **Runtime:** Python, `aiohttp`, `websockets`, Ollama
+* **Authentication:** Local token storage (`~/.gpuconnect/token`)
+* **Packaging:** PyInstaller (Windows `.exe`), shell service installers (Linux / macOS `.zip`)
 
-## 🏃‍♂️ Quick Start
+### Infrastructure & Tooling
+* **Hosting:** Vercel (Frontend), Render (Backend)
+* **Package & Test Tooling:** `uv`, Pytest (`pytest-django`, `pytest-asyncio`), Vitest, React Testing Library
+* **CI/CD & Quality:** GitHub Actions, Pylint, Radon, Bandit, ESLint, Trivy, Gitleaks
 
-### For Consumers (Rent Compute)
-1.  **Register**: Create an account at [gpu-connect.vercel.app](https://gpu-connect.vercel.app/register).
-2.  **Explore**: Browse the **Marketplace** to see live models and available providers.
-3.  **Compute**: Go to the **Dashboard**, add funds (simulated), select a model, and submit your prompt.
+## Quick Start
 
-### For Providers (Earn Credits)
+### For Consumers
+1. Create an account at [gpu-connect.vercel.app/register](https://gpu-connect.vercel.app/register).
+2. Browse the **Marketplace** on the landing page to view active models and node counts.
+3. Open **Dashboard -> Playground**, select a model, and submit a prompt.
 
-**Cross-Platform Support**: Windows, Linux (Raspberry Pi, Ubuntu, etc.), and macOS
+### For Providers
+Supports Windows, Linux (x86_64, ARM64), and macOS.
 
-1.  **Download the Agent**: Go to [gpu-connect.vercel.app](https://gpu-connect.vercel.app) → **Integrate** section
-    - Windows: `.exe` file
-    - Linux: `.zip` file
-    - macOS: `.zip` file
+1. **Download the Agent** from [gpu-connect.vercel.app](https://gpu-connect.vercel.app) (**Integrate** section):
+   * Windows: `gpu-connect.exe`
+   * Linux: `gpu-connect-agent-linux.zip`
+   * macOS: `gpu-connect-agent-macos.zip`
+2. **Install Ollama** from [ollama.com](https://ollama.com/) and pull a model:
+   ```bash
+   ollama pull tinyllama
+   ```
+3. **Generate an Agent Token** in **Dashboard -> Provider** and copy it.
+4. **Run the Agent:**
+   * **Windows:** Run `gpu-connect.exe`
+   * **Linux / macOS:** Extract the archive and run `./install.sh`
+5. Paste your token when prompted (or pass it to the installed token helper) to connect your node and track earnings in the Provider tab.
 
-2.  **Install Ollama**: [Download Ollama](https://ollama.com/) and pull a model
-    ```bash
-    ollama pull tinyllama
-    ```
-
-3.  **Generate Token**:
-    - Log in to the **Dashboard**
-    - Go to **Provider** tab
-    - Click **Generate Agent Token** and copy it
-
-4.  **Run the Agent**:
-    - **Windows**: Double-click `gpu-connect-agent.exe`
-    - **Linux/macOS**: Extract the zip, run `./install.sh`, then follow the platform instructions
-
-5.  **Paste Token** and start earning! Track your earnings live in the Provider Dashboard.
-
-**📚 For detailed installation instructions**, see [INSTALLATION.md](INSTALLATION.md)
+For full platform-specific setup instructions, see [INSTALLATION.md](INSTALLATION.md).
 
 ---
 
-## 💻 Developer Setup
+## Local Development
 
 ### Prerequisites
-*   Python 3.11+
-*   Node.js 18+
-*   `uv` (Python Package Manager)
+* Python 3.12+
+* Node.js 20+
+* `uv`
 
-### 1. Clone & Environment
+### 1. Clone the Repository
 ```bash
 git clone https://github.com/Himesh-29/GPUConnect.git
 cd GPUConnect
@@ -89,46 +83,45 @@ cd GPUConnect
 
 ### 2. Backend Setup
 ```bash
-# Create virtual env & install dependencies
-uv venv .venv
-.\.venv\Scripts\Activate.ps1
-uv pip install -r backend/requirements.txt
-
-# Run Migrations
 cd backend
-python manage.py migrate
-
-# Start Server
-python manage.py runserver
+uv sync
+uv run python manage.py migrate
+uv run daphne -b 0.0.0.0 -p 8000 config.asgi:application
 ```
 
 ### 3. Frontend Setup
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
-Visit `http://localhost:5173` to launch the application.
+Open `http://localhost:5173`.
 
-## ⚙️ Make Commands
+## Make Commands
 
-Run from the project root (Windows: `.\make.bat`, Linux/Mac: `make`):
+Run from the project root (`.\make.bat` on Windows, `make` on Linux/macOS):
 
 | Command | Description |
 |---------|-------------|
-| `make agent` | Build standalone `gpu-connect-agent.exe` via PyInstaller |
-| `make clean` | Remove all build artifacts (build/, dist/, .spec) |
-| `make dev` | Start backend + frontend dev servers in new windows |
-| `make test` | Run the full backend test suite |
-| `make help` | Show all available commands |
+| `make agent` | Build Windows `.exe` and Linux/macOS `.zip` packages into `frontend/public/downloads/` |
+| `make clean` | Remove agent build artifacts (`build/`, `dist/`, `.spec`) |
+| `make dev` | Start backend and frontend development servers |
+| `make test` | Run backend and frontend test suites |
+| `make lint` | Run Pylint (backend) and ESLint (frontend) |
+| `make help` | List all available targets |
 
-## 🧪 Testing
+## Testing
 
-Run the full backend test suite:
 ```bash
+# Backend
 cd backend
 uv run pytest
+
+# Frontend
+cd frontend
+npm run test
 ```
 
-## 📜 License
+## License
+
 MIT License.
