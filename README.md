@@ -1,11 +1,13 @@
 # GPU Connect - Decentralized AI Compute Marketplace
+
 ![Visitors](https://api.visitorbadge.io/api/visitors?path=https%3A%2F%2Fgithub.com%2FHimesh-29%2FGPUConnect&label=Visitors&countColor=%23263759)
-
-**GPU Connect** is a next-generation decentralized platform that connects AI researchers with idle GPU power. By leveraging a peer-to-peer architecture, it enables instant access to high-performance LLMs and compute resources at a fraction of cloud costs.
-
 ![Status](https://img.shields.io/badge/Status-Beta-gold?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
 ![Stack](https://img.shields.io/badge/Tech-Django%20%7C%20React%20%7C%20Ollama-black?style=flat-square)
+
+![GPU Connect Demo — Model Marketplace, Streaming AI Playground, and Provider Analytics](docs/demo.gif)
+
+**GPU Connect** is a next-generation decentralized platform that connects AI researchers with idle GPU power. By leveraging a peer-to-peer architecture, it enables instant access to high-performance LLMs and compute resources at a fraction of cloud costs.
 
 ## 🚀 Key Features
 
