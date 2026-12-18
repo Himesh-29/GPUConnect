@@ -2,6 +2,7 @@
 # pylint: disable=protected-access, unused-import
 
 from decimal import Decimal
+import asyncio
 
 import pytest
 from channels.testing import WebsocketCommunicator
@@ -193,7 +194,66 @@ class TestGPUConsumerDBHelpers:
         from asgiref.sync import async_to_sync
         consumer = GPUConsumer()
         # Should not raise
-        async_to_sync(consumer._complete_job)(99999, {}, self.provider.id)
+        result = async_to_sync(consumer._complete_job)(99999, {}, self.provider.id)
+        assert result is False
+
+    def test_complete_job_replay_is_idempotent(self):
+        """Repeated _complete_job calls do not mint duplicate credits."""
+        from asgiref.sync import async_to_sync
+        from payments.models import CreditLog
+        job = Job.objects.create(
+            user=self.consumer_user, node=self.node,
+            task_type="inference", input_data={"model": "llama2", "prompt": "hi"},
+            status="RUNNING", cost=JOB_COST,
+        )
+        consumer = GPUConsumer()
+        first = async_to_sync(consumer._complete_job)(
+            job.id, {"output": "first"}, self.provider.id, node_id=self.node.node_id,
+        )
+        second = async_to_sync(consumer._complete_job)(
+            job.id, {"output": "poisoned"}, self.provider.id, node_id=self.node.node_id,
+        )
+        assert first is True
+        assert second is False
+        self.provider.refresh_from_db()
+        job.refresh_from_db()
+        assert self.provider.wallet_balance == Decimal("100.00") + PROVIDER_SHARE
+        assert job.result == {"output": "first"}
+        assert CreditLog.objects.filter(user=self.provider, amount__gt=0).count() == 1
+
+    def test_complete_job_rejects_unassigned_or_wrong_node(self):
+        """_complete_job rejects unassigned jobs, wrong nodes, and self-completion."""
+        from asgiref.sync import async_to_sync
+        other_provider = User.objects.create_user(
+            username="other_prov", password="p", wallet_balance=Decimal("10.00"),
+        )
+        other_node = Node.objects.create(
+            owner=other_provider, node_id="other-node-1", name="Other", is_active=True,
+        )
+        unassigned = Job.objects.create(
+            user=self.consumer_user, node=None,
+            task_type="inference", input_data={"model": "llama2"}, status="PENDING",
+        )
+        other_job = Job.objects.create(
+            user=self.consumer_user, node=other_node,
+            task_type="inference", input_data={"model": "llama2"}, status="PENDING",
+        )
+        self_job = Job.objects.create(
+            user=self.provider, node=self.node,
+            task_type="inference", input_data={"model": "llama2"}, status="PENDING",
+        )
+        consumer = GPUConsumer()
+        assert async_to_sync(consumer._complete_job)(
+            unassigned.id, {"output": "x"}, self.provider.id, node_id=self.node.node_id,
+        ) is False
+        assert async_to_sync(consumer._complete_job)(
+            other_job.id, {"output": "x"}, self.provider.id, node_id=self.node.node_id,
+        ) is False
+        assert async_to_sync(consumer._complete_job)(
+            self_job.id, {"output": "x"}, self.provider.id, node_id=self.node.node_id,
+        ) is False
+        self.provider.refresh_from_db()
+        assert self.provider.wallet_balance == Decimal("100.00")
 
     def test_fail_job(self):
         """_fail_job marks job as FAILED."""
@@ -503,6 +563,164 @@ class TestGPUConsumerWebSocket:
         assert connected
         await communicator.send_json_to({"type": "pong"})
         await communicator.disconnect()
+
+    async def test_unauthenticated_job_result_rejected(self):
+        """Unauthenticated WebSocket cannot complete or poison a job."""
+        from channels.db import database_sync_to_async
+        consumer_user = await database_sync_to_async(User.objects.create_user)(
+            username="ws_consumer_unauth", password="p",
+        )
+        provider = await database_sync_to_async(User.objects.create_user)(
+            username="ws_provider_unauth", password="p",
+        )
+        node = await database_sync_to_async(Node.objects.create)(
+            owner=provider, node_id="ws-unauth-node", name="N", is_active=True,
+        )
+        job = await database_sync_to_async(Job.objects.create)(
+            user=consumer_user, node=node, task_type="inference",
+            input_data={"model": "llama2"}, status="PENDING",
+        )
+
+        communicator = WebsocketCommunicator(GPUConsumer.as_asgi(), "/ws/computing/")
+        connected, _ = await communicator.connect()
+        assert connected
+
+        await communicator.send_json_to({
+            "type": "job_result",
+            "result": {"task_id": job.id, "status": "success", "response": "hijacked"},
+        })
+        assert await communicator.receive_nothing(timeout=0.1)
+        await database_sync_to_async(job.refresh_from_db)()
+        assert job.status == "PENDING"
+        assert job.result is None
+        await communicator.disconnect()
+
+    async def test_ws_job_result_replay_pays_once(self):
+        """Replaying identical job_result over WebSocket only credits provider once."""
+        from channels.db import database_sync_to_async
+        from core.models import AgentToken
+        from payments.models import CreditLog
+
+        consumer_user = await database_sync_to_async(User.objects.create_user)(
+            username="ws_consumer_rep", password="p",
+        )
+        provider = await database_sync_to_async(User.objects.create_user)(
+            username="ws_provider_rep", password="p", wallet_balance=Decimal("100.00"),
+        )
+        node = await database_sync_to_async(Node.objects.create)(
+            owner=provider, node_id="ws-replay-node", name="N", is_active=True,
+        )
+        _, raw_token = await database_sync_to_async(AgentToken.generate)(
+            provider, label="replay-test",
+        )
+        job = await database_sync_to_async(Job.objects.create)(
+            user=consumer_user, node=node, task_type="inference",
+            input_data={"model": "llama3.2:latest"}, status="PENDING", cost=JOB_COST,
+        )
+
+        communicator = WebsocketCommunicator(GPUConsumer.as_asgi(), "/ws/computing/")
+        connected, _ = await communicator.connect()
+        assert connected
+
+        await communicator.send_json_to({
+            "type": "register",
+            "node_id": "ws-replay-node",
+            "gpu_info": {"models": ["llama3.2:latest"]},
+            "auth_token": raw_token,
+        })
+        reg_resp = await communicator.receive_json_from(timeout=5)
+        assert reg_resp["type"] == "registered"
+
+        for _ in range(3):
+            await communicator.send_json_to({
+                "type": "job_result",
+                "result": {
+                    "task_id": job.id,
+                    "status": "success",
+                    "response": "valid-output",
+                },
+            })
+        await asyncio.sleep(0.2)
+
+        await database_sync_to_async(provider.refresh_from_db)()
+        await database_sync_to_async(job.refresh_from_db)()
+        assert provider.wallet_balance == Decimal("100.00") + PROVIDER_SHARE
+        earned_count = await database_sync_to_async(
+            CreditLog.objects.filter(user=provider, amount__gt=0).count
+        )()
+        assert earned_count == 1
+        assert job.status == "COMPLETED"
+        await communicator.disconnect()
+
+    async def test_ws_job_result_wrong_provider_rejected(self):
+        """A different provider cannot complete or steal a job assigned to another node."""
+        from channels.db import database_sync_to_async
+        from core.models import AgentToken
+
+        consumer_user = await database_sync_to_async(User.objects.create_user)(
+            username="ws_consumer_other", password="p",
+        )
+        honest_provider = await database_sync_to_async(User.objects.create_user)(
+            username="ws_honest_prov", password="p", wallet_balance=Decimal("100.00"),
+        )
+        attacker_provider = await database_sync_to_async(User.objects.create_user)(
+            username="ws_attacker_prov", password="p", wallet_balance=Decimal("100.00"),
+        )
+        honest_node = await database_sync_to_async(Node.objects.create)(
+            owner=honest_provider, node_id="honest-node", name="H", is_active=True,
+        )
+        job = await database_sync_to_async(Job.objects.create)(
+            user=consumer_user, node=honest_node, task_type="inference",
+            input_data={"model": "llama3.2:latest"}, status="PENDING", cost=JOB_COST,
+        )
+        _, attacker_token = await database_sync_to_async(AgentToken.generate)(
+            attacker_provider, label="attacker",
+        )
+
+        communicator = WebsocketCommunicator(GPUConsumer.as_asgi(), "/ws/computing/")
+        connected, _ = await communicator.connect()
+        assert connected
+
+        # Attacker also cannot hijack honest-node's node_id
+        await communicator.send_json_to({
+            "type": "register",
+            "node_id": "honest-node",
+            "gpu_info": {"models": ["llama3.2:latest"]},
+            "auth_token": attacker_token,
+        })
+        hijack_resp = await communicator.receive_json_from(timeout=5)
+        assert hijack_resp["type"] == "auth_error"
+        await communicator.disconnect()
+
+        # Even registering attacker's own node cannot complete honest_node's job
+        communicator2 = WebsocketCommunicator(GPUConsumer.as_asgi(), "/ws/computing/")
+        connected2, _ = await communicator2.connect()
+        assert connected2
+        await communicator2.send_json_to({
+            "type": "register",
+            "node_id": "attacker-node",
+            "gpu_info": {"models": ["llama3.2:latest"]},
+            "auth_token": attacker_token,
+        })
+        reg2 = await communicator2.receive_json_from(timeout=5)
+        assert reg2["type"] == "registered"
+
+        await communicator2.send_json_to({
+            "type": "job_result",
+            "result": {
+                "task_id": job.id,
+                "status": "success",
+                "response": "poisoned-result",
+            },
+        })
+        assert await communicator2.receive_nothing(timeout=0.1)
+
+        await database_sync_to_async(job.refresh_from_db)()
+        await database_sync_to_async(attacker_provider.refresh_from_db)()
+        assert job.status == "PENDING"
+        assert job.result is None
+        assert attacker_provider.wallet_balance == Decimal("100.00")
+        await communicator2.disconnect()
 
 
 # ---------------------------------------------------------------------------

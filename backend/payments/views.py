@@ -1,4 +1,8 @@
 """Views for wallet balance, deposits, and payment webhooks."""
+import hashlib
+import hmac
+
+from django.conf import settings
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -6,6 +10,31 @@ from rest_framework.views import APIView
 from .models import Transaction, CreditLog
 from .serializers import TransactionSerializer, CreditLogSerializer
 from .services import CreditService
+
+
+class HasValidWebhookSignature(permissions.BasePermission):
+    """Require a valid HMAC-SHA256 webhook signature tied to transaction_id."""
+
+    message = "Invalid or missing payment webhook signature."
+
+    def has_permission(self, request, view):
+        """Verify X-Webhook-Signature against PAYMENT_WEBHOOK_SECRET."""
+        secret = getattr(settings, "PAYMENT_WEBHOOK_SECRET", "")
+        if not secret:
+            return False
+
+        signature = request.headers.get("X-Webhook-Signature", "")
+        if not signature:
+            return False
+
+        transaction_id = view.kwargs.get("transaction_id", "")
+        payload = f"{transaction_id}:".encode("utf-8") + request.body
+        expected = hmac.new(
+            secret.encode("utf-8"),
+            payload,
+            hashlib.sha256,
+        ).hexdigest()
+        return hmac.compare_digest(signature, expected)
 
 
 class WalletBalanceView(APIView):
@@ -22,6 +51,7 @@ class WalletBalanceView(APIView):
             "logs": serializer.data
         })
 
+
 class DepositView(generics.CreateAPIView):
     """Create a new deposit transaction."""
 
@@ -34,13 +64,17 @@ class DepositView(generics.CreateAPIView):
         # For prototype, we just create a pending transaction
         serializer.save(user=self.request.user, type='DEPOSIT', status='PENDING')
 
+
 class MockPaymentWebhookView(APIView):
     """
     Simulates a webhook from Stripe/Razorpay to confirm payment.
+    Requires a valid HMAC-SHA256 signature via X-Webhook-Signature.
     """
+
+    permission_classes = (HasValidWebhookSignature,)
+
     def post(self, _request, transaction_id):
-        """Process a simulated payment webhook for the given transaction."""
-        # Secure this endpoint in production!
+        """Process a verified payment webhook for the given transaction."""
         success = CreditService.process_transaction(transaction_id)
         if success:
             return Response({"status": "Transaction Processed"})

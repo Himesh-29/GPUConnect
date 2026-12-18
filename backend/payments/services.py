@@ -17,10 +17,10 @@ class CreditService:
         """
         try:
             txn = Transaction.objects.select_for_update().get(id=transaction_id)
-            if txn.status != 'PENDING':
+            if txn.status != 'PENDING' or txn.amount <= 0:
                 return False
 
-            user = txn.user
+            user = User.objects.select_for_update().get(id=txn.user_id)
             if txn.type == 'DEPOSIT':
                 user.wallet_balance += txn.amount
                 CreditLog.objects.create(

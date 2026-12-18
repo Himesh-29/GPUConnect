@@ -45,7 +45,7 @@ class TestJobSubmissionAPI:
         assert 'job_id' in resp.data
 
     def test_job_created_in_db(self):
-        """Submitted job is persisted with correct fields."""
+        """Submitted job is persisted with correct fields and assigned node."""
         self.client.post(
             reverse('submit-job'),
             {"prompt": "Test", "model": "gemma3:270m"}, format='json',
@@ -53,10 +53,28 @@ class TestJobSubmissionAPI:
         job = Job.objects.first()
         assert job is not None
         assert job.user == self.consumer
+        assert job.node == self.node
         assert job.task_type == 'inference'
         assert job.input_data['prompt'] == 'Test'
         assert job.input_data['model'] == 'gemma3:270m'
         assert job.status == 'PENDING'
+
+    def test_submit_job_prefers_node_supporting_model(self):
+        """Submission assigns a node advertising the requested model."""
+        other_provider = User.objects.create_user(
+            username='provider2', password='StrongPass789!', role='PROVIDER',
+        )
+        matching_node = Node.objects.create(
+            node_id="node-llama", owner=other_provider,
+            name="Llama Node", gpu_info={"models": ["llama3.2:latest"]},
+            is_active=True,
+        )
+        self.client.post(
+            reverse('submit-job'),
+            {"prompt": "Test", "model": "llama3.2:latest"}, format='json',
+        )
+        job = Job.objects.first()
+        assert job.node == matching_node
 
     def test_cost_saved_on_job(self):  # pylint: disable=missing-function-docstring
         self.client.post(reverse('submit-job'), {"prompt": "X"}, format='json')
