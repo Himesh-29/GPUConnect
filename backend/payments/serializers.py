@@ -12,7 +12,13 @@ class TransactionSerializer(serializers.ModelSerializer):
 
         model = Transaction
         fields = '__all__'
-        read_only_fields = ('status', 'user')
+        read_only_fields = ('status', 'user', 'type')
+
+    def validate_amount(self, value):
+        """Ensure transaction amounts are strictly positive."""
+        if value <= 0:
+            raise serializers.ValidationError("Amount must be greater than zero.")
+        return value
 
 class CreditLogSerializer(serializers.ModelSerializer):
     """Serializer for wallet credit log entries."""

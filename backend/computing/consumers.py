@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
+from django.db import transaction
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,7 @@ class GPUConsumer(AsyncWebsocketConsumer):
         self.provider_user_id = None
         self.auth_token = None
         self.group_name = "gpu_nodes"
+        self.node_group = None
         await self.channel_layer.group_add(
             self.group_name,
             self.channel_name
@@ -131,8 +133,10 @@ class GPUConsumer(AsyncWebsocketConsumer):
                         return
 
                 # Update node's last_heartbeat to keep it active
-                if self.node_id != "unknown":
-                    await self._touch_node_heartbeat(self.node_id)
+                if self.node_id != "unknown" and self.provider_user_id:
+                    await self._touch_node_heartbeat(
+                        self.node_id, self.provider_user_id,
+                    )
 
                 await self.send(json.dumps(
                     {"type": "ping"}, ensure_ascii=False,
@@ -149,8 +153,13 @@ class GPUConsumer(AsyncWebsocketConsumer):
             self.group_name,
             self.channel_name
         )
-        if self.node_id != "unknown":
-            await self._mark_node_inactive(self.node_id)
+        if getattr(self, "node_group", None):
+            await self.channel_layer.group_discard(
+                self.node_group,
+                self.channel_name,
+            )
+        if self.node_id != "unknown" and self.provider_user_id:
+            await self._mark_node_inactive(self.node_id, self.provider_user_id)
             await self._broadcast_dashboard_update()
             if self.provider_user_id:
                 await self.channel_layer.group_send(
@@ -167,101 +176,141 @@ class GPUConsumer(AsyncWebsocketConsumer):
         msg_type = data.get("type")
 
         if msg_type == "register":
-            self.node_id = data.get("node_id")
-            gpu_info = data.get("gpu_info")
-            auth_token = data.get("auth_token")
-
-            # Validate JWT and get user
-            user_id = await self._validate_token(auth_token)
-            if not user_id:
-                await self.send(json.dumps({
-                    "type": "auth_error",
-                    "error": "Invalid or expired token. Please re-login."
-                }, ensure_ascii=False))
-                await self.close()
-                return
-
-            self.auth_token = auth_token
-            self.provider_user_id = user_id
-            logger.info(
-                "Registering Node: %s (user_id=%s)", self.node_id, user_id,
-            )
-
-            username = await self._register_node(self.node_id, gpu_info, user_id)
-            await self.send(json.dumps({
-                "type": "registered",
-                "status": "ok",
-                "owner": username
-            }, ensure_ascii=False))
-            await self._broadcast_dashboard_update()
-            await self.channel_layer.group_send(
-                f"user_{user_id}",
-                {
-                    "type": "dashboard_update",
-                    "data": {"type": "refresh_provider_stats"}
-                }
-            )
-
+            await self._handle_register(data)
         elif msg_type == "job_result":
-            result = data.get("result", {})
-            task_id = result.get("task_id")
-            status = result.get("status", "failed")
-            response_text = result.get("response", "")
-            error = result.get("error", "")
-
-            logger.info(
-                "Job Result Received for Task %s: %s", task_id, status,
-            )
-
-            if task_id:
-                if status == "success":
-                    await self._complete_job(task_id, {"output": response_text}, self.provider_user_id)
-                    await self._broadcast_dashboard_update()
-                    # Notify involved users (Owner & Provider)
-                    await self._notify_job_completion(task_id, self.provider_user_id)
-                else:
-                    await self._fail_job(task_id, {"error": error})
-                    await self._notify_job_completion(task_id, self.provider_user_id)
-
+            await self._handle_job_result(data)
         elif msg_type == "job_stream":
-            result = data.get("result", {})
-            task_id = result.get("task_id")
-            chunk = result.get("chunk", "")
-            owner_id = result.get("owner_id")
-
-            if task_id and owner_id:
-                # Validate that the job actually belongs to the claimed owner
-                # to prevent a compromised node from injecting into another user's stream
-                verified_owner = await self._get_job_owner_id(task_id)
-                if verified_owner is None or str(verified_owner) != str(owner_id):
-                    logger.warning(
-                        "job_stream rejected: task %s does not belong to owner %s",
-                        task_id, owner_id,
-                    )
-                else:
-                    await self.channel_layer.group_send(
-                        f"user_{owner_id}",
-                        {
-                            "type": "dashboard_update",
-                            "data": {
-                                "type": "job_stream",
-                                "task_id": task_id,
-                                "chunk": chunk
-                            }
-                        }
-                    )
-
+            await self._handle_job_stream(data)
         elif msg_type == "pong":
             pass
 
+    async def _send_auth_error(self, message):
+        """Send an auth_error frame and close the WebSocket connection."""
+        await self.send(json.dumps({
+            "type": "auth_error",
+            "error": message,
+        }, ensure_ascii=False))
+        await self.close()
+
+    async def _handle_register(self, data):
+        """Authenticate and register a provider GPU node on this connection."""
+        node_id = data.get("node_id")
+        gpu_info = data.get("gpu_info")
+        auth_token = data.get("auth_token")
+
+        user_id = await self._validate_token(auth_token)
+        if not user_id:
+            await self._send_auth_error("Invalid or expired token. Please re-login.")
+            return
+
+        if not isinstance(node_id, str) or not node_id.strip() or node_id == "unknown":
+            await self._send_auth_error("Invalid node_id.")
+            return
+
+        username = await self._register_node(node_id, gpu_info, user_id)
+        if not username:
+            await self._send_auth_error("Node ID is already registered to another owner.")
+            return
+
+        self.node_id = node_id
+        self.auth_token = auth_token
+        self.provider_user_id = user_id
+        self.node_group = f"node_{self.node_id}"
+        await self.channel_layer.group_add(self.node_group, self.channel_name)
+        logger.info("Registered Node: %s (user_id=%s)", self.node_id, user_id)
+
+        await self.send(json.dumps({
+            "type": "registered",
+            "status": "ok",
+            "owner": username,
+        }, ensure_ascii=False))
+        await self._broadcast_dashboard_update()
+        await self.channel_layer.group_send(
+            f"user_{user_id}",
+            {"type": "dashboard_update", "data": {"type": "refresh_provider_stats"}},
+        )
+
+    async def _handle_job_result(self, data):
+        """Process job completion/failure only from the assigned, authenticated node."""
+        result = data.get("result", {})
+        task_id = result.get("task_id")
+        if not self.provider_user_id or not self.node_id or self.node_id == "unknown":
+            logger.warning("Rejected unauthenticated job_result for task %s", task_id)
+            return
+        if not task_id:
+            return
+
+        job_status = result.get("status", "failed")
+        logger.info("Job Result Received for Task %s: %s", task_id, job_status)
+
+        if job_status == "success":
+            completed = await self._complete_job(
+                task_id,
+                {"output": result.get("response", "")},
+                self.provider_user_id,
+                node_id=self.node_id,
+            )
+            if completed:
+                await self._broadcast_dashboard_update()
+                await self._notify_job_completion(task_id, self.provider_user_id)
+        else:
+            failed = await self._fail_job(
+                task_id,
+                {"error": result.get("error", "")},
+                provider_user_id=self.provider_user_id,
+                node_id=self.node_id,
+            )
+            if failed:
+                await self._notify_job_completion(task_id, self.provider_user_id)
+
+    async def _handle_job_stream(self, data):
+        """Forward streaming tokens only when the node owns the active job."""
+        if not self.provider_user_id or not self.node_id or self.node_id == "unknown":
+            logger.warning("Rejected unauthenticated job_stream")
+            return
+
+        result = data.get("result", {})
+        task_id = result.get("task_id")
+        chunk = result.get("chunk", "")
+        owner_id = result.get("owner_id")
+        if not (task_id and owner_id):
+            return
+
+        authorized = await self._is_authorized_for_job_stream(
+            task_id, owner_id, self.provider_user_id, self.node_id,
+        )
+        if not authorized:
+            logger.warning(
+                "job_stream rejected: task %s unauthorized for node %s / owner %s",
+                task_id, self.node_id, owner_id,
+            )
+            return
+
+        await self.channel_layer.group_send(
+            f"user_{owner_id}",
+            {
+                "type": "dashboard_update",
+                "data": {"type": "job_stream", "task_id": task_id, "chunk": chunk},
+            },
+        )
+
     @database_sync_to_async
-    def _get_job_owner_id(self, task_id):
-        """Return the user_id of the job owner, or None if not found."""
+    def _is_authorized_for_job_stream(
+        self, task_id, owner_id, provider_user_id, node_id,
+    ):
+        """Return True if *node_id* is actively assigned to *task_id* for *owner_id*."""
         from .models import Job  # pylint: disable=import-outside-toplevel
-        try:
-            return Job.objects.values_list('user_id', flat=True).get(id=task_id)
-        except Job.DoesNotExist:
-            return None
+        job = Job.objects.select_related("node").filter(id=task_id).first()
+        if job is None or str(job.user_id) != str(owner_id):
+            return False
+        if job.status not in ("PENDING", "RUNNING"):
+            return False
+        if job.node is None:
+            return False
+        return (
+            job.node.owner_id == provider_user_id
+            and job.node.node_id == node_id
+        )
 
     async def _notify_job_completion(self, job_id, provider_id):
         """Send private updates to Job Owner and Provider."""
@@ -408,106 +457,145 @@ class GPUConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def _register_node(self, node_id, gpu_info, user_id):
-        """Create or update a Node record for the connecting provider."""
+        """Create or update a Node record if unowned or owned by *user_id*."""
         from .models import Node  # pylint: disable=import-outside-toplevel
         from core.models import User  # pylint: disable=import-outside-toplevel
         owner = User.objects.get(id=user_id)
-        node, created = Node.objects.update_or_create(
-            node_id=node_id,
-            defaults={
-                "owner": owner,
-                "name": f"Node-{node_id}",
-                "gpu_info": gpu_info or {},
-                "is_active": True,
-            }
-        )
+        with transaction.atomic():
+            existing = Node.objects.select_for_update().filter(
+                node_id=node_id,
+            ).first()
+            if existing and existing.owner_id != user_id:
+                logger.warning(
+                    "Rejected node hijack attempt on %s by user_id=%s",
+                    node_id, user_id,
+                )
+                return None
+
+            node, created = Node.objects.update_or_create(
+                node_id=node_id,
+                defaults={
+                    "owner": owner,
+                    "name": f"Node-{node_id}",
+                    "gpu_info": gpu_info or {},
+                    "is_active": True,
+                }
+            )
         action = "Created" if created else "Updated"
         logger.info("%s Node: %s (owner: %s)", action, node, owner.username)
         return owner.username
 
     @database_sync_to_async
-    def _mark_node_inactive(self, node_id):
+    def _mark_node_inactive(self, node_id, provider_user_id=None):
         """Set a node to inactive when its WebSocket disconnects."""
         from .models import Node  # pylint: disable=import-outside-toplevel
-        Node.objects.filter(node_id=node_id).update(is_active=False)
+        qs = Node.objects.filter(node_id=node_id)
+        if provider_user_id is not None:
+            qs = qs.filter(owner_id=provider_user_id)
+        qs.update(is_active=False)
         logger.info("Node %s marked inactive", node_id)
 
     @database_sync_to_async
-    def _touch_node_heartbeat(self, node_id):
+    def _touch_node_heartbeat(self, node_id, provider_user_id=None):
         """Update node's last_heartbeat to keep it active."""
         from .models import Node  # pylint: disable=import-outside-toplevel
-        try:
-            node = Node.objects.get(node_id=node_id)
-            node.save()  # Triggers auto_now on last_heartbeat
-        except Node.DoesNotExist:
+        qs = Node.objects.filter(node_id=node_id)
+        if provider_user_id is not None:
+            qs = qs.filter(owner_id=provider_user_id)
+        node = qs.first()
+        if node is None:
             logger.warning("Node %s not found for heartbeat touch", node_id)
+            return
+        node.save()  # Triggers auto_now on last_heartbeat
+
+    @staticmethod
+    def _can_transition_job(job, provider_user_id, node_id):
+        """Return True when *job* can transition from PENDING/RUNNING by this node."""
+        if job is None or job.status not in ("PENDING", "RUNNING"):
+            return False
+        if provider_user_id is None:
+            return True
+        if job.user_id == provider_user_id:
+            return False
+        if job.node is None or job.node.owner_id != provider_user_id:
+            return False
+        return node_id is None or job.node.node_id == node_id
 
     @database_sync_to_async
-    def _complete_job(self, task_id, result_data, provider_user_id):
-        """Mark a job as COMPLETED, credit provider, debit consumer."""
+    def _complete_job(self, task_id, result_data, provider_user_id, node_id=None):
+        """Atomically mark an assigned PENDING/RUNNING job COMPLETED and credit provider once."""
         from .models import Job  # pylint: disable=import-outside-toplevel
         from core.models import User  # pylint: disable=import-outside-toplevel
         from payments.models import CreditLog  # pylint: disable=import-outside-toplevel
-        try:
-            job = Job.objects.get(id=task_id)
+        if not provider_user_id:
+            return False
+
+        with transaction.atomic():
+            job = Job.objects.select_for_update().select_related("node").filter(
+                id=task_id,
+            ).first()
+            if not self._can_transition_job(job, provider_user_id, node_id):
+                logger.warning(
+                    "Rejected/ignored job_result for Job %s (provider=%s, node=%s)",
+                    task_id, provider_user_id, node_id,
+                )
+                return False
+
+            provider = User.objects.select_for_update().filter(
+                id=provider_user_id,
+            ).first()
+            if provider is None:
+                logger.error("Provider user %s not found", provider_user_id)
+                return False
+
             job.status = "COMPLETED"
             job.result = result_data
             job.completed_at = timezone.now()
-            job.cost = JOB_COST
-            job.save()
+            if job.cost is None:
+                job.cost = JOB_COST
+            job.save(update_fields=["status", "result", "completed_at", "cost"])
 
-            # Credit the provider
-            if provider_user_id:
-                try:
-                    provider = User.objects.get(id=provider_user_id)
-                    provider.wallet_balance += PROVIDER_SHARE
-                    provider.save()
-                    model_name = job.input_data.get(
-                        "model", "unknown",
-                    )
-                    CreditLog.objects.create(
-                        user=provider,
-                        amount=PROVIDER_SHARE,
-                        description=(
-                            f"Earned: Job #{task_id} completed"
-                            f" (model: {model_name})"
-                        ),
-                    )
-                    CreditLog.objects.get_or_create(
-                        user=job.user,
-                        amount=-JOB_COST,
-                        description=(
-                            f"Spent: Job #{task_id}"
-                            f" (model: {model_name})"
-                        ),
-                        defaults={"created_at": job.created_at},
-                    )
-                    logger.info(
-                        "Provider %s earned $%s for Job %s",
-                        provider.username, PROVIDER_SHARE, task_id,
-                    )
-                except User.DoesNotExist:
-                    logger.error(
-                        "Provider user %s not found", provider_user_id,
-                    )
+            provider.wallet_balance += PROVIDER_SHARE
+            provider.save(update_fields=["wallet_balance"])
+            input_data = job.input_data if isinstance(job.input_data, dict) else {}
+            model_name = input_data.get("model", "unknown")
+            CreditLog.objects.create(
+                user=provider,
+                amount=PROVIDER_SHARE,
+                description=f"Earned: Job #{task_id} completed (model: {model_name})",
+            )
+            CreditLog.objects.get_or_create(
+                user=job.user,
+                amount=-JOB_COST,
+                description=f"Spent: Job #{task_id} (model: {model_name})",
+                defaults={"created_at": job.created_at},
+            )
+            logger.info(
+                "Provider %s earned $%s for Job %s",
+                provider.username, PROVIDER_SHARE, task_id,
+            )
 
-            logger.info("Job %s completed successfully", task_id)
-        except Job.DoesNotExist:
-            logger.error("Job %s not found", task_id)
+        logger.info("Job %s completed successfully", task_id)
+        return True
 
     @database_sync_to_async
-    def _fail_job(self, task_id, error_data):
-        """Mark a job as FAILED with error details."""
+    def _fail_job(self, task_id, error_data, provider_user_id=None, node_id=None):
+        """Atomically mark an assigned PENDING/RUNNING job as FAILED."""
         from .models import Job  # pylint: disable=import-outside-toplevel
-        try:
-            job = Job.objects.get(id=task_id)
+        with transaction.atomic():
+            job = Job.objects.select_for_update().select_related("node").filter(
+                id=task_id,
+            ).first()
+            if not self._can_transition_job(job, provider_user_id, node_id):
+                return False
+
             job.status = "FAILED"
             job.result = error_data
             job.completed_at = timezone.now()
-            job.save()
-            logger.error("Job %s failed: %s", task_id, error_data)
-        except Job.DoesNotExist:
-            logger.error("Job %s not found", task_id)
+            job.save(update_fields=["status", "result", "completed_at"])
+
+        logger.error("Job %s failed: %s", task_id, error_data)
+        return True
 
 class DashboardConsumer(AsyncWebsocketConsumer):
     """Sends real-time dashboard updates to authenticated frontend users."""

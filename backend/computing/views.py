@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import views, status
@@ -11,13 +12,34 @@ from rest_framework.response import Response
 
 from .models import Job, Node, ChatSession
 
+User = get_user_model()
+
+
+def _node_supports_model(node, model):
+    """Return True if *node*'s gpu_info advertises *model*."""
+    info = node.gpu_info or {}
+    for entry in info.get("models", []):
+        name = entry.get("name") if isinstance(entry, dict) else entry
+        if name == model:
+            return True
+    return False
+
+
+def _select_target_node(other_nodes, model):
+    """Select an active third-party node, preferring one advertising *model*."""
+    nodes = list(other_nodes.order_by("-last_heartbeat", "id"))
+    for node in nodes:
+        if _node_supports_model(node, model):
+            return node
+    return nodes[0] if nodes else None
+
 
 class JobSubmissionView(views.APIView):
     """Submit a new GPU inference job."""
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        """Create a job, deduct credits, and dispatch to GPU nodes."""
+        """Create a job, deduct credits, and dispatch to an assigned GPU node."""
         user = request.user
 
         prompt = request.data.get("prompt")
@@ -48,7 +70,8 @@ class JobSubmissionView(views.APIView):
 
         # Ensure there are active nodes NOT owned by this user
         other_nodes = Node.objects.filter(is_active=True).exclude(owner=user)
-        if not other_nodes.exists():
+        selected_node = _select_target_node(other_nodes, model)
+        if selected_node is None:
             return Response(
                 {"error": "No available third-party nodes. "
                  "You cannot serve your own requests."},
@@ -57,18 +80,20 @@ class JobSubmissionView(views.APIView):
 
         # Check Balance (1.00 base + 0.05 surcharge for streaming)
         job_cost = Decimal('1.05') if stream else Decimal('1.00')
-        if user.wallet_balance < job_cost:
-            return Response(
-                {"error": "Insufficient funds"},
-                status=status.HTTP_402_PAYMENT_REQUIRED,
-            )
-
         with transaction.atomic():
-            user.wallet_balance -= job_cost
-            user.save(update_fields=['wallet_balance'])
+            locked_user = User.objects.select_for_update().get(id=user.id)
+            if locked_user.wallet_balance < job_cost:
+                return Response(
+                    {"error": "Insufficient funds"},
+                    status=status.HTTP_402_PAYMENT_REQUIRED,
+                )
+
+            locked_user.wallet_balance -= job_cost
+            locked_user.save(update_fields=['wallet_balance'])
 
             job = Job.objects.create(
-                user=user,
+                user=locked_user,
+                node=selected_node,
                 session=session,
                 task_type="inference",
                 input_data={"prompt": prompt, "model": model, "stream": stream},
@@ -81,10 +106,10 @@ class JobSubmissionView(views.APIView):
             session.name = prompt[:30] + ('...' if len(prompt) > 30 else '')
             session.save()
 
-        # Dispatch to all connected GPU provider nodes
+        # Dispatch directly to the assigned GPU provider node
         channel_layer = get_channel_layer()
         async_to_sync(channel_layer.group_send)(
-            "gpu_nodes",
+            f"node_{selected_node.node_id}",
             {
                 "type": "job_dispatch",
                 "job_data": {
@@ -235,7 +260,7 @@ class SessionListView(views.APIView):
                     "created_at": j['created_at'],
                     "completed_at": j['completed_at'],
                 })
-            
+
             data.append({
                 "id": str(s.id),
                 "name": s.name,

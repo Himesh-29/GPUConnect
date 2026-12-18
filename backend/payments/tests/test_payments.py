@@ -3,8 +3,11 @@ Test Suite: Payment System
 Covers: Wallet balance, deposit, credit transfer, mock webhook
 """
 from decimal import Decimal
+import hashlib
+import hmac
 
 import pytest
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -107,20 +110,63 @@ class TestDepositWebhookFlow:
         txn.refresh_from_db()
         assert txn.status == 'FAILED'
 
-    def test_mock_webhook_endpoint(self):  # pylint: disable=missing-function-docstring
+    def _sign_webhook(self, transaction_id, secret="test-webhook-secret", body=b""):
+        payload = f"{transaction_id}:".encode("utf-8") + body
+        return hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+
+    def test_mock_webhook_disabled_without_secret(self):  # pylint: disable=missing-function-docstring
         txn = Transaction.objects.create(
             user=self.user, amount=Decimal('10.00'),
             type='DEPOSIT', status='PENDING'
         )
         url = reverse('mock-webhook', kwargs={'transaction_id': txn.id})
         resp = self.client.post(url)
+        assert resp.status_code in (401, 403)
+        self.user.refresh_from_db()
+        txn.refresh_from_db()
+        assert self.user.wallet_balance == Decimal('10.00')
+        assert txn.status == 'PENDING'
+
+    @override_settings(PAYMENT_WEBHOOK_SECRET="test-webhook-secret")
+    def test_mock_webhook_rejects_invalid_or_missing_signature(self):  # pylint: disable=missing-function-docstring
+        txn = Transaction.objects.create(
+            user=self.user, amount=Decimal('500.00'),
+            type='DEPOSIT', status='PENDING'
+        )
+        url = reverse('mock-webhook', kwargs={'transaction_id': txn.id})
+        assert self.client.post(url).status_code in (401, 403)
+        # Signature bound to a different transaction id must also fail
+        wrong_sig = self._sign_webhook(txn.id + 1)
+        resp = self.client.post(url, HTTP_X_WEBHOOK_SIGNATURE=wrong_sig)
+        assert resp.status_code in (401, 403)
+        self.user.refresh_from_db()
+        txn.refresh_from_db()
+        assert self.user.wallet_balance == Decimal('10.00')
+        assert txn.status == 'PENDING'
+
+    @override_settings(PAYMENT_WEBHOOK_SECRET="test-webhook-secret")
+    def test_mock_webhook_endpoint_with_valid_signature(self):  # pylint: disable=missing-function-docstring
+        txn = Transaction.objects.create(
+            user=self.user, amount=Decimal('10.00'),
+            type='DEPOSIT', status='PENDING'
+        )
+        url = reverse('mock-webhook', kwargs={'transaction_id': txn.id})
+        sig = self._sign_webhook(txn.id)
+        resp = self.client.post(url, HTTP_X_WEBHOOK_SIGNATURE=sig)
         assert resp.status_code == 200
         self.user.refresh_from_db()
         assert self.user.wallet_balance == Decimal('20.00')
+        # Replaying the signed webhook does not double-credit
+        replay = self.client.post(url, HTTP_X_WEBHOOK_SIGNATURE=sig)
+        assert replay.status_code == 400
+        self.user.refresh_from_db()
+        assert self.user.wallet_balance == Decimal('20.00')
 
+    @override_settings(PAYMENT_WEBHOOK_SECRET="test-webhook-secret")
     def test_mock_webhook_nonexistent_transaction(self):  # pylint: disable=missing-function-docstring
         url = reverse('mock-webhook', kwargs={'transaction_id': 99999})
-        resp = self.client.post(url)
+        sig = self._sign_webhook(99999)
+        resp = self.client.post(url, HTTP_X_WEBHOOK_SIGNATURE=sig)
         assert resp.status_code == 400
 
 
@@ -226,3 +272,10 @@ class TestDepositView:
         url = reverse('deposit')
         resp = self.client.post(url, {'amount': '25.00'})
         assert resp.status_code == 401
+
+    def test_create_deposit_rejects_non_positive_amount(self):  # pylint: disable=missing-function-docstring
+        self.client.force_authenticate(user=self.user)
+        url = reverse('deposit')
+        assert self.client.post(url, {'amount': '0.00'}).status_code == 400
+        assert self.client.post(url, {'amount': '-50.00'}).status_code == 400
+        assert Transaction.objects.filter(user=self.user).count() == 0
