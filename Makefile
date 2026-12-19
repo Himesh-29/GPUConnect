@@ -9,6 +9,7 @@
 
 # ─── Agent Build ──────────────────────────────────────────
 agent:
+ifeq ($(OS),Windows_NT)
 	@echo "Building GPU Connect Agent for Windows..."
 	cd agent && pyinstaller --clean --onefile --name gpu-connect-agent agent_ollama.py --distpath . --noconfirm
 	@copy agent\gpu-connect-agent.exe frontend\public\downloads\gpu-connect.exe >nul 2>&1 || true
@@ -21,6 +22,16 @@ agent:
 	@cd agent && if exist build rmdir /s /q build
 	@cd agent && if exist gpu-connect-agent.spec del gpu-connect-agent.spec
 	@echo "✅ Agents for Windows, Linux, and macOS built and copied to frontend/public/downloads/"
+else
+	@mkdir -p frontend/public/downloads
+	@echo "Packaging GPU Connect Agent for Linux..."
+	@rm -f frontend/public/downloads/gpu-connect-agent-linux.zip
+	@zip -j -q frontend/public/downloads/gpu-connect-agent-linux.zip agent/agent_ollama.py agent/linux/requirements.txt agent/linux/install.sh agent/linux/uninstall.sh agent/linux/README.md
+	@echo "Packaging GPU Connect Agent for macOS..."
+	@rm -f frontend/public/downloads/gpu-connect-agent-macos.zip
+	@zip -j -q frontend/public/downloads/gpu-connect-agent-macos.zip agent/agent_ollama.py agent/macos/requirements.txt agent/macos/install.sh agent/macos/uninstall.sh agent/macos/README.md
+	@echo "Linux and macOS packages built in frontend/public/downloads/ (Windows .exe must be built on Windows)"
+endif
 
 # ─── Cleanup ─────────────────────────────────────────────
 clean:
