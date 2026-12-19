@@ -106,7 +106,7 @@ python agent_ollama.py
 ## Performance Notes
 
 - On GPU-equipped machines, Ollama will use CUDA/ROCm automatically for fast inference
-- On CPU-only or ARM devices (e.g. Raspberry Pi), small models work well (tinyllama, phi-3-mini, gemma:2b)
+- On CPU-only or ARM devices, small models work well (tinyllama, phi-3-mini, gemma:2b)
 - Set `OLLAMA_NUM_PARALLEL=1` in Ollama's config to avoid OOM on limited RAM
 
 ## Uninstall

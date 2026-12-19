@@ -5,12 +5,14 @@ Complete step-by-step installation guides for all platforms.
 ## Table of Contents
 
 - [Windows](#windows)
-- [Linux (Raspberry Pi, Ubuntu, Debian)](#linux)
+- [Linux (Ubuntu, Debian, etc.)](#linux)
 - [macOS](#macos)
 
 ---
 
 ## Windows
+
+![Windows Installation Walkthrough](docs/install-windows.gif)
 
 ### Prerequisites
 
@@ -69,9 +71,11 @@ Your node is now live! Track earnings and job status in the **Provider Dashboard
 
 ## Linux
 
+![Linux Installation Walkthrough](docs/install-linux.gif)
+
 ### Prerequisites
 
-- **Raspberry Pi 5** (or any Linux: Ubuntu, Debian, CentOS, etc.)
+- **Linux** (Ubuntu, Debian, CentOS, etc.)
 - **Python 3.9+** (usually pre-installed)
 - **Ollama** (for local inference)
 - **SSH access** (if installing remotely)
@@ -82,23 +86,15 @@ Your node is now live! Track earnings and job status in the **Provider Dashboard
 #### Step 1: SSH into your Linux machine
 
 ```bash
-ssh pi@<your-pi-ip>
-# or for hostname
-ssh pi@raspberrypi.local
-# or for Ubuntu:
-ssh ubuntu@<host-ip>
+ssh <user>@<host-ip>
 ```
 
 #### Step 2: Download the Linux Agent Package
 
 ```bash
-# Option A: Download from Vercel (recommended while Vercel has it)
 wget https://gpu-connect.vercel.app/downloads/gpu-connect-agent-linux.zip
 
-# Option B: Download from GitHub
-wget https://github.com/Himesh-29/GPUConnect/releases/download/v2.1.0/gpu-connect-agent-linux.zip
-
-# If wget not available, use curl:
+# Or using curl:
 curl -O https://gpu-connect.vercel.app/downloads/gpu-connect-agent-linux.zip
 ```
 
@@ -133,7 +129,7 @@ curl -fsSL https://ollama.com/install.sh | sh
 ollama pull tinyllama
 ```
 
-For larger models on Raspberry Pi 5:
+For larger models on CPU/ARM devices:
 ```bash
 ollama pull phi-3-mini
 ollama pull gemma:2b
@@ -148,9 +144,9 @@ From your desktop/laptop:
 4. Click **Generate Agent Token**
 5. Copy the token (starts with `gpc_`)
 
-#### Step 6: Set Your Token on the Pi
+#### Step 6: Set Your Token
 
-Back on your Raspberry Pi via SSH:
+Back on your Linux machine via SSH:
 
 ```bash
 sudo gpu-connect-token gpc_your_token_here
@@ -249,6 +245,8 @@ systemctl status ollama
 ---
 
 ## macOS
+
+![macOS Installation Walkthrough](docs/install-macos.gif)
 
 ### Prerequisites
 
@@ -430,7 +428,7 @@ Once your agent is running:
 
 Monitor your nodes:
 - **Windows**: Just run the agent, check the window for status
-- **Linux/Pi**: `journalctl -u gpu-connect-agent -f` or check Dashboard
+- **Linux**: `journalctl -u gpu-connect-agent -f` or check Dashboard
 - **macOS**: `tail -f ~/.gpu-connect-agent/agent.log` or check Dashboard
 
 ---
