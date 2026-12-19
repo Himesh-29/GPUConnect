@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, act } from '@testing-library/react'
 import { DashboardProvider, useDashboard } from '@/context/DashboardContext'
 import { AuthProvider } from '@/context/AuthContext'
 import React from 'react'
@@ -42,11 +42,16 @@ describe('DashboardContext', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.clearAllMocks()
-    vi.mocked(axios.get).mockResolvedValue({
-      data: {
-        id: 1, username: 'testuser',
-        email: 'test@example.com', role: 'USER', wallet_balance: 50
+    vi.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.includes('/api/computing/sessions/')) {
+        return Promise.resolve({ data: [] })
       }
+      return Promise.resolve({
+        data: {
+          id: 1, username: 'testuser',
+          email: 'test@example.com', role: 'USER', wallet_balance: 50
+        }
+      })
     })
   })
 
@@ -86,6 +91,54 @@ describe('DashboardContext', () => {
     await waitFor(() => {
       expect(MockWebSocket).toHaveBeenCalled()
     })
+  })
+
+  it('should update stats, models, balance, and jobs from WebSocket messages', async () => {
+    render(
+      <AuthProvider>
+        <DashboardProvider>
+          <TestDashboardComponent />
+        </DashboardProvider>
+      </AuthProvider>
+    )
+
+    await waitFor(() => {
+      expect(MockWebSocket).toHaveBeenCalled()
+    })
+
+    act(() => {
+      mockWS.onopen?.()
+      mockWS.onmessage?.({
+        data: JSON.stringify({
+          type: 'stats_update',
+          stats: { active_nodes: 5, completed_jobs: 20, available_models: 2 },
+        }),
+      })
+      mockWS.onmessage?.({
+        data: JSON.stringify({
+          type: 'models_update',
+          models: [{ name: 'llama3.2:latest', providers: 2 }, { name: 'mistral:7b', providers: 1 }],
+        }),
+      })
+      mockWS.onmessage?.({
+        data: JSON.stringify({
+          type: 'balance_update',
+          balance: 99.5,
+        }),
+      })
+      mockWS.onmessage?.({
+        data: JSON.stringify({
+          type: 'jobs_update',
+          jobs: [{ id: 1, status: 'COMPLETED' }],
+        }),
+      })
+    })
+
+    expect(screen.getByTestId('loading')).toHaveTextContent('ready')
+    expect(screen.getByTestId('stats')).toHaveTextContent('5')
+    expect(screen.getByTestId('models')).toHaveTextContent('2')
+    expect(screen.getByTestId('balance')).toHaveTextContent('99.5')
+    expect(screen.getByTestId('jobs')).toHaveTextContent('1')
   })
 
   it('should have default empty values', () => {

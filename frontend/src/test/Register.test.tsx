@@ -33,6 +33,9 @@ describe('Register Page', () => {
   })
 
   it('should handle successful registration', async () => {
+    vi.mocked(axios.get).mockResolvedValue({
+      data: { id: 1, username: 'newuser', email: 'new@example.com', role: 'USER', wallet_balance: 100 }
+    })
     vi.mocked(axios.post)
       .mockResolvedValueOnce({ data: { id: 1 } })
       .mockResolvedValueOnce({ data: { access: 'test-token-123' } })

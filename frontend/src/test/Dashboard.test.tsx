@@ -29,7 +29,12 @@ const profileData = {
 
 const renderDashboard = async () => {
   localStorage.setItem('token', 'test-token')
-  vi.mocked(axios.get).mockResolvedValue({ data: profileData })
+  vi.mocked(axios.get).mockImplementation((url: string) => {
+    if (url.includes('/api/computing/sessions/') || url.includes('/api/core/agent-token/list/')) {
+      return Promise.resolve({ data: [] })
+    }
+    return Promise.resolve({ data: profileData })
+  })
 
   const result = render(
     <BrowserRouter>

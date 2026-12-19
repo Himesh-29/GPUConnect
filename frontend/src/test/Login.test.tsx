@@ -38,6 +38,9 @@ describe('Login Page', () => {
   })
 
   it('should handle successful login', async () => {
+    vi.mocked(axios.get).mockResolvedValue({
+      data: { id: 1, username: 'testuser', email: 'test@example.com', role: 'USER', wallet_balance: 100 }
+    })
     vi.mocked(axios.post).mockResolvedValue({
       data: { access: 'test-token-123' }
     })
