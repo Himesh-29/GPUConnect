@@ -27,16 +27,14 @@ username = os.environ['DJANGO_SUPERUSER_USERNAME']
 email = os.environ.get('DJANGO_SUPERUSER_EMAIL', '')
 password = os.environ['DJANGO_SUPERUSER_PASSWORD']
 user, created = User.objects.get_or_create(username=username, defaults={'email': email})
-if created or not user.is_superuser:
+if created:
     user.is_staff = True
     user.is_superuser = True
-    if email and not user.email:
-        user.email = email
     user.set_password(password)
     user.save()
-    print(f'Superuser configured: {username}')
+    print(f'Superuser created: {username}')
 else:
-    print(f'Superuser already exists: {username}')
+    print(f'Superuser setup skipped (username already exists): {username}')
 "
 fi
 
