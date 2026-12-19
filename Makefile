@@ -24,19 +24,31 @@ agent:
 
 # ─── Cleanup ─────────────────────────────────────────────
 clean:
+ifeq ($(OS),Windows_NT)
 	@cd agent && if exist build rmdir /s /q build
 	@cd agent && if exist dist rmdir /s /q dist
 	@cd agent && if exist gpu-connect-agent.spec del gpu-connect-agent.spec
 	@cd agent && if exist __pycache__ rmdir /s /q __pycache__
-	@echo "🧹 Cleaned build artifacts"
+else
+	@rm -rf agent/build agent/dist agent/gpu-connect-agent.spec agent/__pycache__
+endif
+	@echo "Cleaned build artifacts"
 
 # ─── Dev Servers ─────────────────────────────────────────
 dev:
+ifeq ($(OS),Windows_NT)
 	@echo "Starting backend..."
 	start cmd /k "cd backend && uv run python manage.py runserver 0.0.0.0:8000"
 	@echo "Starting frontend..."
 	start cmd /k "cd frontend && npm run dev"
-	@echo "🚀 Dev servers started"
+	@echo "Dev servers started"
+else
+	@echo "Starting backend and frontend dev servers (Ctrl+C to stop both)..."
+	@trap 'kill 0' EXIT INT TERM; \
+	(cd backend && uv run python manage.py runserver 0.0.0.0:8000) & \
+	(cd frontend && npm run dev) & \
+	wait
+endif
 
 # ─── Tests & Coverage ────────────────────────────────────
 test: test-backend test-frontend
