@@ -41,11 +41,16 @@ describe('App Component', () => {
 
   it('should show dashboard and logout when authenticated', async () => {
     localStorage.setItem('token', 'test-token')
-    vi.mocked(axios.get).mockResolvedValue({
-      data: {
-        id: 1, username: 'testuser',
-        email: 'test@example.com', role: 'USER', wallet_balance: 100
+    vi.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.includes('/api/computing/sessions/')) {
+        return Promise.resolve({ data: [] })
       }
+      return Promise.resolve({
+        data: {
+          id: 1, username: 'testuser',
+          email: 'test@example.com', role: 'USER', wallet_balance: 100
+        }
+      })
     })
 
     render(<App />)
