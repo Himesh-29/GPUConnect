@@ -27,7 +27,6 @@ jobs:
 
       - name: Set up Backend
         uses: ./.github/actions/setup-backend
-          uv pip install pytest pytest-cov pytest-django
 
       - name: Run pytest with coverage
         run: |
@@ -92,7 +91,8 @@ jobs:
 
       - name: Set up Backend
         uses: ./.github/actions/setup-backend
-          uv pip install pylint pylint-django radon bandit
+        with:
+          extra-packages: 'pylint pylint-django radon bandit'
 
       - name: Run Pylint (code smells, style issues)
         id: pylint

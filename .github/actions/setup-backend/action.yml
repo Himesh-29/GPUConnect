@@ -6,6 +6,10 @@ inputs:
     description: Whether to run uv sync in backend/
     required: false
     default: 'true'
+  extra-packages:
+    description: Optional extra packages to install via uv pip install
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -26,3 +30,6 @@ runs:
       run: |
         cd backend
         uv sync
+        if [ -n "${{ inputs.extra-packages }}" ]; then
+          uv pip install ${{ inputs.extra-packages }}
+        fi
