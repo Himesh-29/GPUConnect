@@ -70,6 +70,8 @@ For full platform-specific setup instructions, see [INSTALLATION.md](INSTALLATIO
 
 ## Local Development
 
+For fast daily development, use `uv sync` and `npm install` (runs with SQLite and in-memory Channels). If you want to test full-stack functionality with PostgreSQL, Redis, and Celery without installing them locally, run `docker compose up --build` using `docker-compose.yml`.
+
 ### Prerequisites
 * Python 3.12+
 * Node.js 20+
