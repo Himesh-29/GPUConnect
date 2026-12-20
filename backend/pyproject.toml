@@ -5,6 +5,7 @@ description = "GPU Connect - Decentralized AI Compute Marketplace. Connect provi
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "bandit[toml]>=1.9.4",
     "cbor2>=5.9.0",
     "celery>=5.6.2",
     "channels>=4.3.2",
@@ -62,3 +63,7 @@ disable = [
 
 [tool.pylint.format]
 max-line-length = 120
+
+# ── Bandit Configuration ──────────────────────────────────────────────
+[tool.bandit]
+exclude_dirs = [".venv", "__pycache__", ".pytest_cache", "custom_migrations"]
