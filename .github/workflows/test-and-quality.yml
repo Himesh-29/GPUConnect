@@ -203,13 +203,17 @@ jobs:
   quality-gate:
     name: Quality Gate Check
     runs-on: ubuntu-latest
-    needs: [backend-tests, code-quality]
+    needs: [backend-tests, frontend-tests, code-quality]
     if: always()
     steps:
       - name: Check all quality checks passed
         run: |
           if [ "${{ needs.backend-tests.result }}" != "success" ]; then
             echo "❌ Backend tests failed"
+            exit 1
+          fi
+          if [ "${{ needs.frontend-tests.result }}" != "success" ]; then
+            echo "❌ Frontend tests failed"
             exit 1
           fi
           if [ "${{ needs.code-quality.result }}" != "success" ]; then
