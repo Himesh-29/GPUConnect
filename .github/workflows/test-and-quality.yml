@@ -25,20 +25,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v2
-        with:
-          version: "latest"
-
-      - name: Install dependencies with uv
-        run: |
-          cd backend
-          uv sync
+      - name: Set up Backend
+        uses: ./.github/actions/setup-backend
           uv pip install pytest pytest-cov pytest-django
 
       - name: Run pytest with coverage
@@ -84,15 +72,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install dependencies
-        run: |
-          cd frontend
-          npm ci
+      - name: Set up Frontend
+        uses: ./.github/actions/setup-frontend
 
       - name: Run tests
         run: |
@@ -109,20 +90,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v2
-        with:
-          version: "latest"
-
-      - name: Install dependencies with uv
-        run: |
-          cd backend
-          uv sync
+      - name: Set up Backend
+        uses: ./.github/actions/setup-backend
           uv pip install pylint pylint-django radon bandit
 
       - name: Run Pylint (code smells, style issues)

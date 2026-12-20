@@ -1,0 +1,23 @@
+name: Setup Frontend
+description: Set up Node.js 20 and optionally install frontend dependencies with npm ci
+
+inputs:
+  install-deps:
+    description: Whether to run npm ci in frontend/
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Install dependencies
+      if: ${{ inputs.install-deps == 'true' }}
+      shell: bash
+      run: |
+        cd frontend
+        npm ci

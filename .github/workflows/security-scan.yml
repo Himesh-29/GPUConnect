@@ -56,10 +56,10 @@ jobs:
         uses: actions/checkout@v4
 
       # Backend (Python) — pip-audit
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Backend
+        uses: ./.github/actions/setup-backend
         with:
-          python-version: '3.12'
+          sync-deps: 'false'
 
       - name: Install pip-audit
         run: pip install pip-audit
@@ -87,10 +87,10 @@ jobs:
           if-no-files-found: ignore
 
       # Frontend (Node.js) — npm audit
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Frontend
+        uses: ./.github/actions/setup-frontend
         with:
-          node-version: '20'
+          install-deps: 'false'
 
       - name: Scan npm dependencies
         run: |
@@ -126,10 +126,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Backend
+        uses: ./.github/actions/setup-backend
         with:
-          python-version: '3.12'
+          sync-deps: 'false'
 
       - name: Install Bandit
         run: pip install bandit[toml]
