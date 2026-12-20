@@ -146,7 +146,7 @@ ASGI_APPLICATION = "config.asgi.application"
 
 if os.environ.get("DATABASE_URL"):
     DATABASES = {
-        "default": dj_database_url.config(conn_max_age=600, ssl_require=True)
+        "default": dj_database_url.config(conn_max_age=600, ssl_require=not DEBUG)
     }
 else:
     DATABASES = {
@@ -229,7 +229,7 @@ if REDIS_URL:
         "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
             "CONFIG": {
-                "hosts": [REDIS_URL],
+                "hosts": [{"address": REDIS_URL, "socket_timeout": 10}],
             },
         }
     }

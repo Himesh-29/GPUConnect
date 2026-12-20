@@ -75,3 +75,5 @@ agent/*.spec
 gpu-connect-agent.exe
 *.exe
 !frontend/public/downloads/*.exe
+
+!.dockerignore
