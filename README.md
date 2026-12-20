@@ -127,3 +127,16 @@ npm run test
 ## License
 
 MIT License.
+
+---
+
+## CI & Security Checks
+
+Automated via GitHub Actions (`.github/workflows/`):
+
+- **Pytest / Vitest**: Backend and frontend unit/integration tests with coverage.
+- **Pylint / ESLint**: Python/Django and TypeScript/React code style, unused code, and bug-prone patterns.
+- **Radon**: Flags overly complex Python functions (cyclomatic complexity) and scores file maintainability.
+- **Bandit**: Scans Python source code for insecure coding patterns (e.g., `eval()`, SQL injection, `shell=True`, weak hashes).
+- **Gitleaks**: Scans files and Git history for accidentally committed API keys, tokens, or passwords.
+- **pip-audit / npm audit / Trivy**: Checks Python and Node.js dependencies/lockfiles for known CVE vulnerabilities.
