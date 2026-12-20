@@ -58,11 +58,10 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     image: gpuconnect-frontend:latest
-    working_dir: /app
     volumes:
       - ./frontend/src:/app/src
       - ./frontend/public:/app/public
-    command: npm run dev -- --host
+    command: npm run dev -- --host 0.0.0.0 --port 5173
     ports:
       - "5173:5173"
 
