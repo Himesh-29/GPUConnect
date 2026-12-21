@@ -243,7 +243,7 @@ Rebuilt with streaming support — available at [gpu-connect.vercel.app](https:/
 - Hardened the deployment workflow:
   - Validates deploy configuration before attempting deployments and fails fast with clear errors.
   - Added `workflow_dispatch` for safe manual deploys and clearer logs.
-  - Added `DEPLOYMENT.md` with setup instructions and troubleshooting for maintainers.
+  - Added internal deployment setup instructions and troubleshooting for maintainers.
   - Improved Vercel and Render integration and clearer error messages.
 
 ### CI Workflows
@@ -259,7 +259,7 @@ Rebuilt with streaming support — available at [gpu-connect.vercel.app](https:/
 
 Maintenance / Next Steps
 
-- Review deployment configuration and environment protections in the repository settings as needed. See `DEPLOYMENT.md` for internal setup and troubleshooting.
+- Review deployment configuration and environment protections in the repository settings as needed.
 
 ---
 

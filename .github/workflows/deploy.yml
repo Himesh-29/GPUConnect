@@ -1,23 +1,11 @@
 name: Deploy to Vercel & Render
 
 # ─────────────────────────────────────────────────────────────────
-# This workflow deploys ONLY after the "Test & Code Quality"
-# workflow succeeds on main, OR when manually triggered.
-#
+# This workflow deploys ONLY after the "Test & Code Quality" workflow succeeds on main, OR when manually triggered.
 # Auto-deploy on Vercel and Render is DISABLED via:
 #   • frontend/vercel.json  →  "git": { "deploymentEnabled": false }
 #   • render.yaml           →  autoDeploy: false
-#
-# Deployments are triggered exclusively by this workflow using
-# the Vercel CLI and Render deploy hooks.
-#
-# Required secrets (configure as REPOSITORY secrets in GitHub):
-#   • VERCEL_TOKEN        – Personal access token from vercel.com/account/tokens
-#   • VERCEL_ORG_ID       – From .vercel/project.json after `vercel link`
-#   • VERCEL_PROJECT_ID   – From .vercel/project.json after `vercel link`
-#   • RENDER_DEPLOY_HOOK  – Deploy hook URL from Render dashboard
-#
-# See DEPLOYMENT.md for detailed setup instructions.
+# Deployments are triggered exclusively by this workflow using the Vercel CLI and Render deploy hooks.
 # ─────────────────────────────────────────────────────────────────
 
 on:
@@ -87,7 +75,7 @@ jobs:
           if [ -n "$MISSING" ]; then
             echo "❌ Missing required secrets:"
             echo -e "$MISSING"
-            echo "See DEPLOYMENT.md for setup instructions."
+            echo "Add the missing secrets in GitHub repository Settings -> Secrets and variables -> Actions."
             exit 1
           fi
           echo "✅ All Vercel secrets are configured"
