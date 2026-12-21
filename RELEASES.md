@@ -4,7 +4,7 @@
 
 **Release Date**: December 12, 2026
 
-### 🛡️ Security
+### Security
 This release is a dedicated security patch that resolves 82 Python dependency vulnerabilities identified by `pip-audit` (including 30/31 Trivy findings in `requirements.txt` and `uv.lock`) as well as production npm vulnerabilities identified by Trivy and `npm audit`.
 
 **Backend (`pyproject.toml`, `uv.lock`, `requirements.txt`)**
@@ -20,7 +20,7 @@ This release is a dedicated security patch that resolves 82 Python dependency vu
 - Upgraded `follow-redirects` to `^1.16.3` in `overrides` to resolve 3 high-severity credential/header bypass advisories (`GHSA-q3jh-wrc6-jgq8`, `GHSA-8r9p-f939-6h3c`, `GHSA-mrwp-f3q8-3g9p`).
 - Upgraded `react-router-dom` to `^7.18.1` (in `dependencies`) and `react-router` to `^8.5.4` (in `overrides`) to resolve 6 high-severity advisories, achieving 0 production vulnerabilities in `npm audit --omit=dev`.
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 The agent packages have been recompiled to bundle the updated dependencies and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
 | Platform | File |
@@ -35,7 +35,7 @@ The agent packages have been recompiled to bundle the updated dependencies and a
 
 **Release Date**: August 11, 2026
 
-### 🛡️ Security
+### Security
 This release is a dedicated backend security patch that resolves 4 vulnerabilities identified by Trivy and pip-audit.
 
 **Backend (`pyproject.toml`, `requirements.txt`, `uv.lock`)**
@@ -48,14 +48,14 @@ This release is a dedicated backend security patch that resolves 4 vulnerabiliti
 
 **Release Date**: July 28, 2026
 
-### 🛡️ Security
+### Security
 This release is a dedicated frontend security patch that resolves 11 high and moderate vulnerabilities identified by npm audit and Trivy.
 
 **Frontend (`package.json`, `package-lock.json`)**
 - Upgraded `axios` to `^1.18.1` (in dependencies and overrides) to resolve 10 security vulnerabilities including prototype pollution, excessive recursion DoS, and proxy bypass findings.
 - Added an override for `react-router` (`^8.3.0`) to resolve a React Server Components CSRF bypass vulnerability (`GHSA-qwww-vcr4-c8h2`), achieving zero high/critical vulnerabilities in production dependencies.
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 The agent packages have been recompiled and verified to ensure full synchronization with the latest application updates and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
 | Platform | File |
@@ -70,18 +70,18 @@ The agent packages have been recompiled and verified to ensure full synchronizat
 
 **Release Date**: July 12, 2026
 
-### 🛡️ Security
+### Security
 This release is a dedicated security patch that resolves remaining vulnerabilities in the backend dependencies identified by pip-audit and Trivy.
 
 **Backend (`pyproject.toml`, `uv.lock`, `requirements.txt`)**
 - Upgraded all vulnerable dependencies to their latest secure versions to fix 3 remaining vulnerabilities identified by pip-audit.
 
-### 🔧 CI Fixes
+### CI Fixes
 
 **Test & Code Quality Workflow (`.github/workflows/test-and-quality.yml`)**
 - Excluded `.venv`, `venv`, and `site-packages` directories from `radon` cyclomatic complexity and maintainability index analysis to prevent scanning third-party packages and reduce CI runtime.
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 The agent packages have been recompiled to bundle the updated dependencies and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
 | Platform | File |
@@ -96,7 +96,7 @@ The agent packages have been recompiled to bundle the updated dependencies and a
 
 **Release Date**: June 24, 2026
 
-### 🛡️ Security
+### Security
 This release is a dedicated security patch that resolves multiple high and critical vulnerabilities in both backend and frontend dependencies.
 
 **Backend (`pyproject.toml`, `uv.lock`, `requirements.txt`)**
@@ -105,7 +105,7 @@ This release is a dedicated security patch that resolves multiple high and criti
 **Frontend (`package.json`, `package-lock.json`)**
 - Resolved 13 vulnerabilities (including high and critical severity in `react-router`, `react-router-dom`, and `form-data`) via `npm audit fix` for production dependencies.
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 The agent packages have been recompiled to bundle the updated dependencies and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
 | Platform | File |
@@ -120,13 +120,13 @@ The agent packages have been recompiled to bundle the updated dependencies and a
 
 **Release Date**: May 31, 2026
 
-### 🛡️ Security
+### Security
 This release is a dedicated security patch that resolves a medium-severity vulnerability in the `idna` dependency.
 
 **Backend (`pyproject.toml`, `uv.lock`, `requirements.txt`)**
 - Upgraded `idna` dependency to `>=3.15` (resolved to `3.17`) to fix CVE-2026-45409.
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 The agent packages have been recompiled to bundle the updated dependencies and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
 | Platform | File |
@@ -141,7 +141,7 @@ The agent packages have been recompiled to bundle the updated dependencies and a
 
 **Release Date**: May 16, 2026
 
-### 🛡️ Security
+### Security
 This release is a dedicated security patch that resolves multiple critical and high-severity vulnerabilities identified by Trivy in both the backend and frontend dependencies.
 
 **Backend (`pyproject.toml`, `uv.lock`, `requirements.txt`)**
@@ -154,7 +154,7 @@ This release is a dedicated security patch that resolves multiple critical and h
 - Upgraded `axios` to `^1.15.2` resolving SSRF and prototype pollution vulnerabilities.
 - Overridden `follow-redirects` to `^1.16.0` to resolve header leak issues.
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 The agent packages have been recompiled and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
 | Platform | File |
@@ -169,41 +169,41 @@ The agent packages have been recompiled and are available at [gpu-connect.vercel
 
 **Release Date**: March 13, 2026
 
-### 🎉 Highlights
+### Highlights
 
 Live response streaming with token-by-token rendering, optimistic UI updates for instant feedback, and a fully redesigned chat experience with maximized screen real estate.
 
-### ✨ New Features
+### New Features
 
-#### ⚡ Real-Time Response Streaming
+#### Real-Time Response Streaming
 - Agent streams Ollama responses **token by token** back to the frontend via WebSocket
 - New `job_stream` message type routes chunks through Django Channels to the user's dashboard
 - Optional **+5% cost surcharge** ($1.05 vs $1.00) for streaming — toggled via a premium slider switch in the chat footer
 
-#### 🚀 Optimistic UI Updates
+#### Optimistic UI Updates
 - User prompts appear **instantly** in the chat window — no waiting for the API round-trip
 - Animated 3-dot "thinking" indicator while the job is pending
 - Temporary job entries are replaced with real server IDs once confirmed
 
-#### 💬 Chat Session History (Database-Backed)
+#### Chat Session History (Database-Backed)
 - New `ChatSession` model persists all chat sessions in the database
 - REST endpoints for creating, listing, renaming, and deleting sessions
 - Jobs are linked to sessions via foreign key — full history retrieval on reload
 
-#### 🎨 Playground Layout Overhaul
+#### Playground Layout Overhaul
 - Chat window now fills **~85% of viewport height** — removed global stat cards
 - User balance displayed inline within the chat input footer
 - Chat input field always visible at the bottom — no more scrolling
 
-### 🔧 Improvements
+### Improvements
 
-- **Chat name editing**: Inline rename with ✅ green checkmark (works on mobile + PC via Enter key)
+- **Chat name editing**: Inline rename with green checkmark (works on mobile + PC via Enter key)
 - **Recent Chats cards**: Yellow/black theme with model info and cost details on the Overview page
 - **Dropdown animations**: All dropdowns now have smooth open/close hover transitions
 - **Chat name persistence**: Fixed bug where renamed sessions didn't persist after page refresh
 - **Stream toggle**: Premium custom slider switch replaces raw checkbox
 
-### 🏗️ Architecture Changes
+### Architecture Changes
 
 | Component | Change |
 |-----------|--------|
@@ -214,11 +214,11 @@ Live response streaming with token-by-token rendering, optimistic UI updates for
 | `frontend/DashboardContext.tsx` | `job_stream` handler + optimistic job insertion |
 | `frontend/Dashboard.tsx` | Streaming render, thinking animation, stream toggle |
 
-### 🛡️ CI Updates
+### CI Updates
 
 - Added `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24=true` to all GitHub Actions workflows to resolve Node.js 20 deprecation warnings
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 
 Rebuilt with streaming support — available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
@@ -235,7 +235,7 @@ Rebuilt with streaming support — available at [gpu-connect.vercel.app](https:/
 
 **Release Date**: February 15, 2026
 
-### 🔧 Improvements & Fixes
+### Improvements & Fixes
 
 - Increased test coverage from ~75% to 95% by adding and improving tests across `computing`, `core`, and `payments` (195 tests total).
 - Fixed Pylint false positives by adding `pylint-django` and cleaning up lint issues.
@@ -267,7 +267,7 @@ Maintenance / Next Steps
 
 **Release Date**: February 15, 2026
 
-### 🐛 Bug Fix
+### Bug Fix
 
 Fixed OAuth login (Google, GitHub, Microsoft) failing with "Authentication failed, try again" in Chrome, Firefox, Safari, and all incognito/private browsing modes.
 
@@ -285,16 +285,16 @@ Redesigned the OAuth callback flow to eliminate cross-site cookie dependency ent
 ```
 Frontend (vercel.app) → Backend OAuth → Set session cookie (onrender.com)
 → Redirect to frontend → Frontend calls backend API with cookie
-→ ❌ Cookie blocked as third-party → 401 error
+→ Cookie blocked as third-party → 401 error
 ```
 
 **After (works everywhere):**
 ```
 Frontend (vercel.app) → Backend OAuth → Set session cookie (onrender.com)
-→ Redirect to backend /api/auth/oauth/callback/complete/ (same domain — cookie works ✅)
+→ Redirect to backend /api/auth/oauth/callback/complete/ (same domain — cookie works )
 → Backend reads session, generates JWT tokens
 → Redirect to frontend with tokens in URL hash fragment
-→ Frontend reads tokens from hash — no API call, no cookies needed ✅
+→ Frontend reads tokens from hash — no API call, no cookies needed 
 ```
 
 ### Files Changed
@@ -316,73 +316,73 @@ Frontend (vercel.app) → Backend OAuth → Set session cookie (onrender.com)
 
 **Release Date**: February 14, 2026
 
-### 🎉 Highlights
+### Highlights
 
 Full cross-platform support for Windows, Linux (including Raspberry Pi 5), and macOS. Agent packages now available for download directly from the web interface.
 
-### ✨ New Features
+### New Features
 
-#### 🖥️ Cross-Platform Agent Support
+#### Cross-Platform Agent Support
 
 - **Windows**: Standalone `.exe` executable via PyInstaller
 - **Linux**: Systemd-based installation for Raspberry Pi and Ubuntu/Debian systems
 - **macOS**: LaunchAgent-based auto-start with Metal GPU acceleration support on Apple Silicon
 
-#### 📦 Easy Installation
+#### Easy Installation
 
 - One-click downloads from [gpu-connect.vercel.app/integrate](https://gpu-connect.vercel.app/#integrate)
 - Platform-specific installers (`install.sh` for Linux/macOS)
 - Comprehensive installation guides included in each package
 - Helper commands for token management and service control
 
-#### 🐧 Linux Agent (`agent/linux/`)
+#### Linux Agent (`agent/linux/`)
 
 - Installs to `/opt/gpu-connect-agent/` with systemd service
 - Auto-start on boot with `systemctl enable gpu-connect-agent`
 - Service restart on failure with 10-second throttle interval
 - Verified on Raspberry Pi 5 (aarch64, armv7l) and Ubuntu 22.04+
 
-#### 🍎 macOS Agent (`agent/macos/`)
+#### macOS Agent (`agent/macos/`)
 
 - Installs to `~/.gpu-connect-agent/` with LaunchAgent for login session auto-start
 - Metal GPU acceleration support for Apple Silicon (M1/M2/M3/M4)
 - Helper commands: `gpu-connect-start`, `gpu-connect-stop`, `gpu-connect-status`, `gpu-connect-token`
 - Tested on macOS 12+ (Intel and Apple Silicon)
 
-#### 🔌 Health Check Endpoint
+#### Health Check Endpoint
 
 - New `/api/core/health/` endpoint for monitoring and cron jobs
 - **No authentication required** — prevents 401 errors that disable Render deployment
 - Returns service status, timestamp, and version info
 - Ideal for keeping production deployments active
 
-#### 🎯 Frontend Enhancements
+#### Frontend Enhancements
 
 - Updated Integrate section with platform-specific download buttons
-- Windows (⊞), Linux (🐧), and macOS () download links
+- Windows (⊞), Linux (), and macOS () download links
 - Fixed Vercel routing to allow direct file downloads from `/downloads/`
 
-#### 📊 Build System Updates
+#### Build System Updates
 
 - `make agent` now builds all three platforms in one command
 - Automatic package generation and copying to frontend downloads folder
 - Organized build artifacts: `agent/windows/`, `agent/linux/`, `agent/macos/`
 
-### 🐛 Bug Fixes
+### Bug Fixes
 
 - Fixed Vercel routing intercepting `/downloads/` files (now served as static files)
 - Download buttons now properly serve agent packages instead of returning index.html
 - Build script paths corrected for new directory structure
 - Agent packages now included in Vercel deployments
 
-### 📝 Documentation
+### Documentation
 
 - New [INSTALLATION.md](INSTALLATION.md) with complete platform-specific guides
 - SSH/Remote installation guides for Raspberry Pi and Linux servers
 - Troubleshooting sections for each platform
 - Quick copy-paste installation commands
 
-### 🏗️ Architecture Changes
+### Architecture Changes
 
 **Agent Directory Restructure:**
 ```
@@ -403,7 +403,7 @@ agent/
 └── agent_ollama.py (shared)
 ```
 
-### 🚀 Deployment Notes
+### Deployment Notes
 
 **For Vercel:**
 - Updated `vercel.json` to exclude `/downloads/` from SPA routing
@@ -415,7 +415,7 @@ agent/
 - Use this URL in cron jobs instead of `/profile/` to keep deployment active
 - No authentication required — prevents 401 errors
 
-### 📦 Downloads
+### Downloads
 
 Available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 

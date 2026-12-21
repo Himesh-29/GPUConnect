@@ -55,10 +55,10 @@ jobs:
           coverage_percent=$(uv run coverage report | grep TOTAL | awk '{print $NF}' | sed 's/%//')
           echo "Code coverage: ${coverage_percent}%"
           if (( $(echo "$coverage_percent < 70" | bc -l) )); then
-            echo "❌ Coverage below 70% threshold"
+            echo "Coverage below 70% threshold"
             exit 1
           fi
-          echo "✅ Coverage meets threshold (70%)"
+          echo "Coverage meets threshold (70%)"
 
   # ─────────────────────────────────────────────
   # Job 2: Frontend tests (if tests exist)
@@ -125,7 +125,7 @@ jobs:
           echo "pylint_errors=$PYLINT_ERRORS" >> $GITHUB_OUTPUT
           # Fail if non-import errors found
           if [ "$PYLINT_ERRORS" -gt 0 ]; then
-            echo "❌ Pylint critical errors found: $PYLINT_ERRORS"
+            echo "Pylint critical errors found: $PYLINT_ERRORS"
             exit 1
           fi
 
@@ -149,11 +149,11 @@ jobs:
             const pylintWarnings = '${{ steps.issues.outputs.pylint_warnings }}' || '0';
             const pylintErrors = '${{ steps.issues.outputs.pylint_errors }}' || '0';
             
-            const comment = `## 📊 Code Quality Report
+            const comment = `## Code Quality Report
             
             **Pylint Analysis:**
-            - 🔴 Errors: ${pylintErrors}
-            - 🟡 Warnings: ${pylintWarnings}
+            - Errors: ${pylintErrors}
+            - Warnings: ${pylintWarnings}
             - Total Issues: ${pylintIssues}
             
             [View detailed reports in artifacts](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
@@ -178,15 +178,15 @@ jobs:
       - name: Check all quality checks passed
         run: |
           if [ "${{ needs.backend-tests.result }}" != "success" ]; then
-            echo "❌ Backend tests failed"
+            echo "Backend tests failed"
             exit 1
           fi
           if [ "${{ needs.frontend-tests.result }}" != "success" ]; then
-            echo "❌ Frontend tests failed"
+            echo "Frontend tests failed"
             exit 1
           fi
           if [ "${{ needs.code-quality.result }}" != "success" ]; then
-            echo "❌ Code quality checks failed"
+            echo "Code quality checks failed"
             exit 1
           fi
-          echo "✅ All quality gates passed - ready for deployment"
+          echo "All quality gates passed - ready for deployment"

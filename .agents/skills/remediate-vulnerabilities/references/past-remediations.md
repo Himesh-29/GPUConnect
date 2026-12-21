@@ -21,13 +21,13 @@ Patch idna vulnerability and rebuild agent binaries
 
 **Release Date**: May 31, 2026
 
-### 🛡️ Security
+### Security
 This release is a dedicated security patch that resolves a medium-severity vulnerability in the `idna` dependency.
 
 **Backend (`pyproject.toml`, `uv.lock`, `requirements.txt`)**
 - Upgraded `idna` dependency to `>=3.15` (resolved to `3.17`) to fix CVE-2026-45409.
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 The agent packages have been recompiled to bundle the updated dependencies and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
 | Platform | File |
@@ -67,7 +67,7 @@ Fix backend vulnerabilities in uv.lock and update RELEASES.md
 
 **Release Date**: June 24, 2026
 
-### 🛡️ Security
+### Security
 This release is a dedicated security patch that resolves multiple high and critical vulnerabilities in both backend and frontend dependencies.
 
 **Backend (`pyproject.toml`, `uv.lock`, `requirements.txt`)**
@@ -76,7 +76,7 @@ This release is a dedicated security patch that resolves multiple high and criti
 **Frontend (`package.json`, `package-lock.json`)**
 - Resolved 13 vulnerabilities (including high and critical severity in `react-router`, `react-router-dom`, and `form-data`) via `npm audit fix` for production dependencies.
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 The agent packages have been recompiled to bundle the updated dependencies and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
 | Platform | File |
@@ -149,18 +149,18 @@ Update RELEASES.md for v1.0.7 with CI fix details
 
 **Release Date**: July 12, 2026
 
-### 🛡️ Security
+### Security
 This release is a dedicated security patch that resolves remaining vulnerabilities in the backend dependencies identified by pip-audit and Trivy.
 
 **Backend (`pyproject.toml`, `uv.lock`, `requirements.txt`)**
 - Upgraded all vulnerable dependencies to their latest secure versions to fix 3 remaining vulnerabilities identified by pip-audit.
 
-### 🔧 CI Fixes
+### CI Fixes
 
 **Test & Code Quality Workflow (`.github/workflows/test-and-quality.yml`)**
 - Excluded `.venv`, `venv`, and `site-packages` directories from `radon` cyclomatic complexity and maintainability index analysis to prevent scanning third-party packages and reduce CI runtime.
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 The agent packages have been recompiled to bundle the updated dependencies and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
 | Platform | File |

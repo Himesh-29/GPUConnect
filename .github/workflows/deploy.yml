@@ -34,15 +34,15 @@ jobs:
           # Manual dispatch always passes the gate
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "approved=true" >> $GITHUB_OUTPUT
-            echo "✅ Manual dispatch — proceeding with deployment"
+            echo "Manual dispatch — proceeding with deployment"
             exit 0
           fi
           if [ "${{ github.event.workflow_run.conclusion }}" != "success" ]; then
             echo "approved=false" >> $GITHUB_OUTPUT
-            echo "❌ Quality checks failed — blocking deployment"
+            echo "Quality checks failed — blocking deployment"
           else
             echo "approved=true" >> $GITHUB_OUTPUT
-            echo "✅ Quality gates passed — proceeding with deployment"
+            echo "Quality gates passed — proceeding with deployment"
           fi
 
   # ─────────────────────────────────────────────
@@ -63,10 +63,10 @@ jobs:
       - name: Validate required secrets
         run: |
           if [ -z "${{ secrets.VERCEL_TOKEN }}" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
-            echo "❌ Missing required Vercel secrets (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID)"
+            echo "Missing required Vercel secrets (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID)"
             exit 1
           fi
-          echo "✅ Vercel secrets found — proceeding"
+          echo "Vercel secrets found — proceeding"
 
       - name: Checkout code
         uses: actions/checkout@v4
@@ -83,7 +83,7 @@ jobs:
       - name: Deploy to Vercel (production)
         run: |
           DEPLOYMENT_URL=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})
-          echo "✅ Frontend deployed to Vercel"
+          echo "Frontend deployed to Vercel"
           echo "URL: $DEPLOYMENT_URL"
 
   # ─────────────────────────────────────────────
@@ -101,18 +101,18 @@ jobs:
       - name: Validate required secrets
         run: |
           if [ -z "${{ secrets.RENDER_DEPLOY_HOOK }}" ]; then
-            echo "❌ Missing required secret: RENDER_DEPLOY_HOOK"
+            echo "Missing required secret: RENDER_DEPLOY_HOOK"
             exit 1
           fi
-          echo "✅ Render deploy hook found — proceeding"
+          echo "Render deploy hook found — proceeding"
 
       - name: Trigger Render deploy hook
         run: |
           RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" "${{ secrets.RENDER_DEPLOY_HOOK }}")
           if [ "$RESPONSE" -ge 200 ] && [ "$RESPONSE" -lt 300 ]; then
-            echo "✅ Backend deployment triggered on Render (HTTP $RESPONSE)"
+            echo "Backend deployment triggered on Render (HTTP $RESPONSE)"
           else
-            echo "⚠️  Render deploy hook returned HTTP $RESPONSE"
+            echo " Render deploy hook returned HTTP $RESPONSE"
             exit 1
           fi
 
@@ -127,5 +127,5 @@ jobs:
     steps:
       - name: Log blocked deployment
         run: |
-          echo "❌ Deployment blocked — quality checks did not pass"
+          echo "Deployment blocked — quality checks did not pass"
           echo "Fix failing tests / code quality issues and push again"

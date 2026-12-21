@@ -153,7 +153,7 @@ Open `RELEASES.md` and prepend a new release entry at the top (below the `# GPU 
 
 **Release Date**: <Month Day, Year>
 
-### 🛡️ Security
+### Security
 This release is a dedicated security patch that resolves <description of scope>.
 
 **Backend (`pyproject.toml`, `uv.lock`, `requirements.txt`)**
@@ -162,13 +162,13 @@ This release is a dedicated security patch that resolves <description of scope>.
 **Frontend (`package.json`, `package-lock.json`)**
 - <Bullet points describing what was upgraded — OMIT this section if frontend was not changed>
 
-### 🔧 CI Fixes
+### CI Fixes
 <OMIT this section entirely if no CI changes were made>
 
 **<Workflow file name>**
 - <Description of CI fix>
 
-### 📦 Agent Downloads (Updated)
+### Agent Downloads (Updated)
 The agent packages have been recompiled to bundle the updated dependencies and are available at [gpu-connect.vercel.app](https://gpu-connect.vercel.app):
 
 | Platform | File |

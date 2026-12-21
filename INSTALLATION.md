@@ -413,7 +413,7 @@ All platforms require an agent token to authenticate with the GPU Connect networ
 5. A token starting with `gpc_` will appear — **copy it**
 6. Follow the platform-specific step to set the token
 
-⚠️ **Security Note**: Tokens are shown only once. If you lose it, generate a new one.
+**Security Note**: Tokens are shown only once. If you lose it, generate a new one.
 
 ---
 
@@ -440,4 +440,4 @@ For issues, check:
 - [GitHub Issues](https://github.com/Himesh-29/GPUConnect/issues)
 - Dashboard → Provider tab for node status
 
-Happy computing! 🚀
+Happy computing! 
