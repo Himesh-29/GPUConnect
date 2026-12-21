@@ -7,7 +7,6 @@ title = "GPU Connect Gitleaks Config"
 [allowlist]
   description = "Known safe paths and patterns"
   paths = [
-    '''\.github/workflows/.*\.yml$''',
     '''frontend/package-lock\.json$''',
     '''backend/uv\.lock$''',
     '''\.secrets\.baseline$''',
