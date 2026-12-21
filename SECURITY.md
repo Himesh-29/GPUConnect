@@ -10,4 +10,4 @@ If you find a security vulnerability, please do NOT report it via a public issue
 
 **Email**: [himeshmaniyar2017@gmail.com](mailto:himeshmaniyar2017@gmail.com)
 
-We will respond to your report within 48-72 hours and provide an estimate for when the issue will be fixed. We appreciate your help in keeping GPU Connect secure!
+GPU Connect is maintained by an individual developer, so response times may vary — feel free to reach out by email or open a pull request with a proposed fix. Your help in keeping GPU Connect secure is appreciated!
