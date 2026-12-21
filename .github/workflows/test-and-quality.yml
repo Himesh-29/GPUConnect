@@ -190,7 +190,3 @@ jobs:
             exit 1
           fi
           echo "✅ All quality gates passed - ready for deployment"
-
-      - name: Set deployment status
-        if: success()
-        run: echo "READY_FOR_DEPLOYMENT=true" >> $GITHUB_ENV
