@@ -62,23 +62,11 @@ jobs:
     steps:
       - name: Validate required secrets
         run: |
-          MISSING=""
-          if [ -z "${{ secrets.VERCEL_TOKEN }}" ]; then
-            MISSING="${MISSING}  • VERCEL_TOKEN\n"
-          fi
-          if [ -z "$VERCEL_ORG_ID" ]; then
-            MISSING="${MISSING}  • VERCEL_ORG_ID\n"
-          fi
-          if [ -z "$VERCEL_PROJECT_ID" ]; then
-            MISSING="${MISSING}  • VERCEL_PROJECT_ID\n"
-          fi
-          if [ -n "$MISSING" ]; then
-            echo "❌ Missing required secrets:"
-            echo -e "$MISSING"
-            echo "Add the missing secrets in GitHub repository Settings -> Secrets and variables -> Actions."
+          if [ -z "${{ secrets.VERCEL_TOKEN }}" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "❌ Missing required Vercel secrets (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID)"
             exit 1
           fi
-          echo "✅ All Vercel secrets are configured"
+          echo "✅ Vercel secrets found — proceeding"
 
       - name: Checkout code
         uses: actions/checkout@v4
@@ -114,16 +102,9 @@ jobs:
         run: |
           if [ -z "${{ secrets.RENDER_DEPLOY_HOOK }}" ]; then
             echo "❌ Missing required secret: RENDER_DEPLOY_HOOK"
-            echo ""
-            echo "To fix this:"
-            echo "  1. Go to Render Dashboard → gpu-connect-api → Settings → Deploy Hook"
-            echo "  2. Copy the deploy hook URL"
-            echo "  3. Add it as a GitHub repository secret named RENDER_DEPLOY_HOOK"
-            echo ""
-            echo "See DEPLOYMENT.md for detailed setup instructions."
             exit 1
           fi
-          echo "✅ Render deploy hook is configured"
+          echo "✅ Render deploy hook found — proceeding"
 
       - name: Trigger Render deploy hook
         run: |
