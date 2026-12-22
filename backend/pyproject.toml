@@ -46,7 +46,7 @@ environments = ["platform_python_implementation == 'CPython'"]
 load-plugins = ["pylint_django"]
 django-settings-module = "config.settings"
 ignore-patterns = ["0\\d+.*\\.py"]     # ignore auto-generated migration files
-ignore = ["manage.py", "custom_migrations"]
+ignore = ["manage.py", ".venv", ".pytest_cache", "__pycache__", ".coverage", "htmlcov", "staticfiles"]
 
 [tool.pylint."messages control"]
 disable = [
@@ -66,4 +66,4 @@ max-line-length = 120
 
 # ── Bandit Configuration ──────────────────────────────────────────────
 [tool.bandit]
-exclude_dirs = [".venv", "__pycache__", ".pytest_cache", "custom_migrations"]
+exclude_dirs = [".venv", "__pycache__", ".pytest_cache"]
