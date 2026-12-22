@@ -26,18 +26,18 @@ load_dotenv(BASE_DIR / ".env")
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "django-insecure-dev-only-change-in-production",
-)
-
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DJANGO_DEBUG", "False") == "True"
 
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ValueError("DJANGO_SECRET_KEY environment variable must be set in production")
+    SECRET_KEY = "django-insecure-dev-only-key"
+
 ALLOWED_HOSTS = os.environ.get(
     "DJANGO_ALLOWED_HOSTS",
-    "localhost,127.0.0.1,.render.com,.koyeb.app,.vercel.app",
+    "localhost,127.0.0.1,.render.com,.vercel.app",
 ).split(",")
 
 
@@ -155,11 +155,6 @@ else:
             "NAME": BASE_DIR / "db.sqlite3",
         }
     }
-
-# Django 6.0 removed sites migrations; allauth still needs them
-MIGRATION_MODULES = {
-    "sites": "custom_migrations.sites",
-}
 
 
 # Password validation
