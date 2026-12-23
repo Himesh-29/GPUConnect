@@ -22,7 +22,7 @@ class MySocialAccountAdapter(DefaultSocialAccountAdapter):
             user.username = (
                 data.get('login')
                 or data.get('email', '').split('@')[0]
-                or "user"
+                or "AnonymousSocialUser"
             )
         return user
 

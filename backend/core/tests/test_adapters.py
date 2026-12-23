@@ -67,7 +67,7 @@ class SocialAccountAdapterTests(TestCase):
             return_value=User(username=''),
         ):
             user = self.adapter.populate_user(request, mock_sociallogin, data)
-            self.assertEqual(user.username, 'user')
+            self.assertEqual(user.username, 'AnonymousSocialUser')
 
     def test_populate_user_preserves_existing_username(self):
         """populate_user doesn't override existing username."""

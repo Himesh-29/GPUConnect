@@ -1,5 +1,8 @@
 """Views for the core module — registration, profiles, and agent tokens."""
+import logging
+
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError
 from django.utils import timezone
 from rest_framework import generics, permissions, views, status
 from rest_framework.response import Response
@@ -7,15 +10,39 @@ from rest_framework.response import Response
 from .models import AgentToken
 from .serializers import RegisterSerializer, UserSerializer
 
+logger = logging.getLogger(__name__)
 User = get_user_model()
 
-class RegisterView(generics.CreateAPIView):
+
+class SafeAPIExceptionMixin:
+    """Catch unexpected server/DB errors in DRF views and return JSON 500."""
+
+    def handle_exception(self, exc):
+        """Delegate known exceptions to DRF; return JSON 500 on unexpected errors."""
+        try:
+            return super().handle_exception(exc)
+        except DatabaseError:
+            logger.exception("Database error in %s", self.__class__.__name__)
+            return Response(
+                {"error": "A database error occurred. Please try again later."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        except Exception:
+            logger.exception("Unhandled error in %s", self.__class__.__name__)
+            return Response(
+                {"error": "An unexpected error occurred."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class RegisterView(SafeAPIExceptionMixin, generics.CreateAPIView):
     """Register a new user account."""
     queryset = User.objects.all()
     permission_classes = (permissions.AllowAny,)
     serializer_class = RegisterSerializer
 
-class UserProfileView(generics.RetrieveUpdateAPIView):
+
+class UserProfileView(SafeAPIExceptionMixin, generics.RetrieveUpdateAPIView):
     """Retrieve or update the authenticated user's profile."""
     queryset = User.objects.all()
     permission_classes = (permissions.IsAuthenticated,)
@@ -26,7 +53,7 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
         return self.request.user
 
 
-class AgentTokenGenerateView(views.APIView):
+class AgentTokenGenerateView(SafeAPIExceptionMixin, views.APIView):
     """Generate a new agent token. Returns the raw token ONCE."""
     permission_classes = [permissions.IsAuthenticated]
 
@@ -52,7 +79,7 @@ class AgentTokenGenerateView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class AgentTokenListView(views.APIView):
+class AgentTokenListView(SafeAPIExceptionMixin, views.APIView):
     """List all active agent tokens for the current user."""
     permission_classes = [permissions.IsAuthenticated]
 
@@ -69,7 +96,7 @@ class AgentTokenListView(views.APIView):
         return Response(data)
 
 
-class AgentTokenRevokeView(views.APIView):
+class AgentTokenRevokeView(SafeAPIExceptionMixin, views.APIView):
     """Revoke an agent token by ID."""
     permission_classes = [permissions.IsAuthenticated]
 
@@ -78,7 +105,7 @@ class AgentTokenRevokeView(views.APIView):
         try:
             token = AgentToken.objects.get(id=token_id, user=request.user, is_active=True)
             token.is_active = False
-            token.save()
+            token.save(update_fields=['is_active'])
             return Response({"status": "revoked", "id": token_id})
         except AgentToken.DoesNotExist:
             return Response(
@@ -87,7 +114,7 @@ class AgentTokenRevokeView(views.APIView):
             )
 
 
-class HealthCheckView(views.APIView):
+class HealthCheckView(SafeAPIExceptionMixin, views.APIView):
     """Health check endpoint for cron jobs and monitoring. No auth required."""
     permission_classes = [permissions.AllowAny]
 
