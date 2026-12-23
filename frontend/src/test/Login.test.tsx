@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axios from 'axios'
 import { Login } from '@/pages/Login'
-import { BrowserRouter } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter } from 'react-router-dom'
 import { AuthProvider } from '@/context/AuthContext'
 
 vi.mock('axios')
@@ -95,5 +95,16 @@ describe('Login Page', () => {
     renderLogin()
     expect(screen.getByText(/Don't have an account/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Create one/i })).toBeInTheDocument()
+  })
+
+  it('should display OAuth error banner when redirected with ?error=oauth_failed', () => {
+    render(
+      <MemoryRouter initialEntries={['/login?error=oauth_failed']}>
+        <AuthProvider>
+          <Login />
+        </AuthProvider>
+      </MemoryRouter>
+    )
+    expect(screen.getByText(/OAuth sign-in failed or was cancelled/i)).toBeInTheDocument()
   })
 })
