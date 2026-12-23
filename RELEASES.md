@@ -21,7 +21,7 @@ This release resolves all frontend dependency vulnerabilities identified by `npm
 ### Platform & Feature Updates
 
 **Backend & Configuration**
-- Increased active `AgentToken` cap per user from `5` to `10` in `backend/core/views.py`.
+- Increased active `AgentToken` cap per user from `5` to `10` in `backend/core/views.py` and updated `test_max_10_active_tokens` in `backend/core/tests/test_views.py`.
 - Enforced fail-fast `DJANGO_SECRET_KEY` validation when `DJANGO_DEBUG` is not `"True"`, cleaned allowed hosts defaults, added Celery configuration (`backend/config/celery.py`) with `CELERY_TASK_ALWAYS_EAGER` fallback, and removed unused `gunicorn`, `aiohttp`, and `websockets` from backend dependencies (`pyproject.toml`, `uv.lock`, `requirements.txt`).
 - Removed custom `sites` migration overrides in favor of built-in migrations, updated `backend/build.sh` for idempotent superuser creation, updated `backend/Dockerfile` (`python:3.12-slim`), added `.dockerignore` files, and standardized `DJANGO_DEBUG=True` and Vite `0.0.0.0:5173` bindings in `docker-compose.yml`.
 
