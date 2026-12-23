@@ -34,11 +34,11 @@ class AgentTokenGenerateView(views.APIView):
         """Generate a new agent token; returns the raw token once."""
         label = request.data.get('label', 'Default Agent')
 
-        # Limit to 5 active tokens per user
+        # Limit to 10 active tokens per user
         active_count = AgentToken.objects.filter(user=request.user, is_active=True).count()
-        if active_count >= 5:
+        if active_count >= 10:
             return Response(
-                {"error": "Maximum 5 active tokens allowed. Revoke an existing token first."},
+                {"error": "Maximum 10 active tokens allowed. Revoke an existing token first."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 

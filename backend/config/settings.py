@@ -270,7 +270,7 @@ AUTHENTICATION_BACKENDS = [
 
 ACCOUNT_LOGIN_METHODS = {"username"}
 # ACCOUNT_EMAIL_REQUIRED is deprecated in favor of ACCOUNT_SIGNUP_FIELDS
-ACCOUNT_EMAIL_VERIFICATION = "none"  # Skip email verification in dev
+ACCOUNT_EMAIL_VERIFICATION = "none"  # Skip email verification for time being
 ACCOUNT_UNIQUE_EMAIL = True
 
 # Explicitly define signup fields (with '*' for required) to fix deprecation warning
