@@ -78,7 +78,7 @@ For fast daily development, use `uv sync` and `npm install` (runs with SQLite an
 
 ### Prerequisites
 * Python 3.12+
-* Node.js 20+
+* Node.js 22.22+ (Node 24 LTS recommended)
 * `uv`
 
 ### 1. Clone the Repository
