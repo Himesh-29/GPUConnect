@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPU Connect — Comprehensive Low-Level Design (LLD)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    .svg-node { cursor: pointer; transition: transform 0.15s ease, opacity 0.15s ease; }
+    .svg-node:hover { opacity: 0.92; }
+    .svg-node.active rect.node-box {
+      stroke-width: 2.5px;
+      filter: drop-shadow(0 0 8px color-mix(in srgb, var(--primary) 35%, transparent));
+    }
+    .code-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--code-foreground);
+      background: color-mix(in srgb, var(--foreground) 7%, transparent);
+      border: 1px solid var(--border);
+    }
+    .pill-tab[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .sub-pill[data-active="true"] {
+      background: color-mix(in srgb, var(--primary) 16%, transparent);
+      color: var(--primary);
+      border-color: var(--primary);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 min-w-0">
+
+    <!-- Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)]">LLD Architecture Spec</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-medium code-chip">API v2.1</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-medium code-chip">Django 6 + Channels + React 19</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[var(--foreground)]">GPU Connect — Low-Level Design &amp; Engineering Choices</h1>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+          Interactive component topology, ER schema, state machines, protocol sequences, security boundaries, and verified design rationales across backend, frontend, CLI agent, and CI/CD.
+        </p>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0 text-xs">
+        <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-lg px-3 py-2">
+          <div class="text-[var(--muted-foreground)]">Backend Apps</div>
+          <div class="font-semibold text-[var(--foreground)] mt-0.5">3 Django Modules</div>
+        </div>
+        <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-lg px-3 py-2">
+          <div class="text-[var(--muted-foreground)]">DB Entities</div>
+          <div class="font-semibold text-[var(--foreground)] mt-0.5">7 App Models + Site</div>
+        </div>
+        <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-lg px-3 py-2">
+          <div class="text-[var(--muted-foreground)]">Transports</div>
+          <div class="font-semibold text-[var(--foreground)] mt-0.5">REST + 2 WS Channels</div>
+        </div>
+        <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-lg px-3 py-2">
+          <div class="text-[var(--muted-foreground)]">CI Gates</div>
+          <div class="font-semibold text-[var(--foreground)] mt-0.5">3 Workflows / 12 Jobs</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Navigation Tabs -->
+    <nav class="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1" aria-label="LLD Views">
+      <button class="pill-tab px-4 py-2 rounded-lg text-xs sm:text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer transition-colors" data-tab="topology" data-active="true">1. System Topology &amp; Modules</button>
+      <button class="pill-tab px-4 py-2 rounded-lg text-xs sm:text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer transition-colors" data-tab="schema" data-active="false">2. Data Model &amp; ER Diagram</button>
+      <button class="pill-tab px-4 py-2 rounded-lg text-xs sm:text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer transition-colors" data-tab="flows" data-active="false">3. Sequence &amp; State Diagrams</button>
+      <button class="pill-tab px-4 py-2 rounded-lg text-xs sm:text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer transition-colors" data-tab="decisions" data-active="false">4. Design Choices &amp; Trade-offs (28)</button>
+    </nav>
+
+    <!-- ==================== TAB 1: TOPOLOGY ==================== -->
+    <section id="tab-topology" class="space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-[var(--foreground)]">Interactive System &amp; Module Topology</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Click any subsystem block below to inspect its classes, endpoints, concurrency model, and design choices.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs text-[var(--muted-foreground)]">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block" style="background: var(--chart-1)"></span>HTTPS / REST</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block" style="background: var(--chart-2)"></span>WSS / Channels</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block" style="background: var(--chart-3)"></span>SQL / Redis</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block" style="background: var(--chart-4)"></span>CI/CD &amp; Edge</span>
+          </div>
+        </div>
+
+        <div class="w-full overflow-x-auto bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-2">
+          <svg id="topology-svg" viewBox="0 0 1120 670" class="w-full min-w-[920px] h-auto select-none">
+            <defs>
+              <marker id="arr-http" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-1)" />
+              </marker>
+              <marker id="arr-ws" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-2)" />
+              </marker>
+              <marker id="arr-db" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-3)" />
+              </marker>
+              <marker id="arr-ci" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-4)" />
+              </marker>
+            </defs>
+
+            <!-- Layer 1 Background: Clients -->
+            <rect x="14" y="14" width="1092" height="140" rx="10" fill="color-mix(in srgb, var(--foreground) 3%, transparent)" stroke="var(--card-border)" stroke-dasharray="5 4" />
+            <text x="28" y="34" font-size="12" font-weight="700" fill="var(--muted-foreground)">1. CLIENT &amp; PROVIDER EXECUTION TIER</text>
+
+            <!-- Layer 2 Background: Edge + ASGI -->
+            <rect x="14" y="168" width="1092" height="92" rx="10" fill="color-mix(in srgb, var(--chart-4) 5%, transparent)" stroke="var(--card-border)" stroke-dasharray="5 4" />
+            <text x="28" y="188" font-size="12" font-weight="700" fill="var(--muted-foreground)">2. EDGE PROXY, STATIC ASSETS, CORS/CSRF &amp; ASGI PROTOCOL ROUTER</text>
+
+            <!-- Layer 3 Background: Django App Modules -->
+            <rect x="14" y="274" width="1092" height="206" rx="10" fill="color-mix(in srgb, var(--chart-1) 4%, transparent)" stroke="var(--card-border)" stroke-dasharray="5 4" />
+            <text x="28" y="294" font-size="12" font-weight="700" fill="var(--muted-foreground)">3. DJANGO 6 APPLICATION TIER (RENDER FREE PLAN / DOCKER CONTAINER)</text>
+
+            <!-- Layer 4 Background: Data + Async + CI/CD -->
+            <rect x="14" y="494" width="720" height="162" rx="10" fill="color-mix(in srgb, var(--chart-3) 5%, transparent)" stroke="var(--card-border)" stroke-dasharray="5 4" />
+            <text x="28" y="514" font-size="12" font-weight="700" fill="var(--muted-foreground)">4. PERSISTENCE, CHANNEL LAYER &amp; ASYNC WORKER PLANE</text>
+
+            <rect x="748" y="494" width="358" height="162" rx="10" fill="color-mix(in srgb, var(--chart-4) 5%, transparent)" stroke="var(--card-border)" stroke-dasharray="5 4" />
+            <text x="762" y="514" font-size="12" font-weight="700" fill="var(--muted-foreground)">5. CI/CD SECURITY &amp; DEPLOYMENT GATES</text>
+
+            <!-- NODES: LAYER 1 -->
+            <g class="svg-node active" data-module="frontend">
+              <rect class="node-box" x="28" y="46" width="365" height="94" rx="8" fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.8" />
+              <text x="42" y="68" font-size="14" font-weight="700" fill="var(--foreground)">React 19 + TypeScript SPA (Vercel)</text>
+              <text x="42" y="88" font-size="12" fill="var(--muted-foreground)">AuthContext (JWT + 401 auto-logout interceptor)</text>
+              <text x="42" y="106" font-size="12" fill="var(--muted-foreground)">DashboardContext (WS ?token= + ChatSession sync)</text>
+              <text x="42" y="124" font-size="12" fill="var(--chart-1)">vercel.json: git.deploymentEnabled=false + SPA rewrites</text>
+            </g>
+
+            <g class="svg-node" data-module="oauth-ext">
+              <rect class="node-box" x="412" y="46" width="248" height="94" rx="8" fill="var(--card)" stroke="var(--chart-5)" stroke-width="1.5" />
+              <text x="426" y="68" font-size="14" font-weight="700" fill="var(--foreground)">External OAuth IdPs</text>
+              <text x="426" y="88" font-size="12" fill="var(--muted-foreground)">Google / GitHub / Microsoft</text>
+              <text x="426" y="106" font-size="12" fill="var(--muted-foreground)">django-allauth handshake</text>
+              <text x="426" y="124" font-size="12" fill="var(--chart-5)">Fragment #access=... avoids cookies</text>
+            </g>
+
+            <g class="svg-node" data-module="agent">
+              <rect class="node-box" x="680" y="46" width="412" height="94" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.8" />
+              <text x="694" y="68" font-size="14" font-weight="700" fill="var(--foreground)">Provider Agent (agent_ollama.py / .exe / .zip)</text>
+              <text x="694" y="88" font-size="12" fill="var(--muted-foreground)">aiohttp WSS client (heartbeat=20, 5s reconnect)</text>
+              <text x="694" y="106" font-size="12" fill="var(--muted-foreground)">Token ~/.gpuconnect/token (chmod 0600, prefix gpc_)</text>
+              <text x="694" y="124" font-size="12" fill="var(--chart-2)">Local Ollama HTTP :11434 (/api/tags, /api/generate)</text>
+            </g>
+
+            <!-- NODES: LAYER 2 -->
+            <g class="svg-node" data-module="edge">
+              <rect class="node-box" x="28" y="198" width="510" height="48" rx="8" fill="var(--card)" stroke="var(--chart-4)" stroke-width="1.6" />
+              <text x="42" y="218" font-size="13" font-weight="700" fill="var(--foreground)">SecurityBoundary + WhiteNoise + CORS/CSRF</text>
+              <text x="42" y="236" font-size="12" fill="var(--muted-foreground)">X-Forwarded-Proto, SameSite=None(Prod)/Lax(Dev), CompressedManifestStatic</text>
+            </g>
+
+            <g class="svg-node" data-module="asgi">
+              <rect class="node-box" x="558" y="198" width="534" height="48" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.6" />
+              <text x="572" y="218" font-size="13" font-weight="700" fill="var(--foreground)">Daphne ASGI Server (ProtocolTypeRouter in config/asgi.py)</text>
+              <text x="572" y="236" font-size="12" fill="var(--muted-foreground)">http -&gt; Django ASGI | websocket -&gt; AuthMiddlewareStack(URLRouter)</text>
+            </g>
+
+            <!-- NODES: LAYER 3 -->
+            <g class="svg-node" data-module="core">
+              <rect class="node-box" x="28" y="306" width="334" height="158" rx="8" fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.7" />
+              <text x="42" y="328" font-size="14" font-weight="700" fill="var(--foreground)">core/ (Identity &amp; Agent Auth)</text>
+              <text x="42" y="348" font-size="12" fill="var(--muted-foreground)">Models: User(AbstractUser), AgentToken</text>
+              <text x="42" y="366" font-size="12" fill="var(--muted-foreground)">JWT: /api/core/token/, /token/refresh/ (60m/1d)</text>
+              <text x="42" y="384" font-size="12" fill="var(--muted-foreground)">Agent Tokens: generate (10-cap), list, revoke</text>
+              <text x="42" y="402" font-size="12" fill="var(--muted-foreground)">SHA-256 hash stored; raw token returned once</text>
+              <text x="42" y="420" font-size="12" fill="var(--muted-foreground)">OAuth: MySocialAccountAdapter + OAuthCompleteView</text>
+              <text x="42" y="440" font-size="12" fill="var(--chart-1)">GET /api/core/health/ (AllowAny monitor)</text>
+            </g>
+
+            <g class="svg-node" data-module="computing">
+              <rect class="node-box" x="380" y="306" width="388" height="158" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.7" />
+              <text x="394" y="328" font-size="14" font-weight="700" fill="var(--foreground)">computing/ (Scheduler &amp; Streaming)</text>
+              <text x="394" y="348" font-size="12" fill="var(--muted-foreground)">Models: Node, ChatSession, Job (PENDING-&gt;COMPLETED)</text>
+              <text x="394" y="366" font-size="12" fill="var(--muted-foreground)">REST: submit-job, jobs, models, stats, sessions</text>
+              <text x="394" y="384" font-size="12" fill="var(--muted-foreground)">WS: GPUConsumer (/ws/computing/) 15s keepalive</text>
+              <text x="394" y="402" font-size="12" fill="var(--muted-foreground)">WS: DashboardConsumer (/ws/dashboard/?token=)</text>
+              <text x="394" y="420" font-size="12" fill="var(--muted-foreground)">Guards: anti-self-serve, 45s stale cutoff, hijack lock</text>
+              <text x="394" y="440" font-size="12" fill="var(--chart-2)">Direct group_send(node_{id}) + Eager Celery fallback</text>
+            </g>
+
+            <g class="svg-node" data-module="payments">
+              <rect class="node-box" x="786" y="306" width="306" height="158" rx="8" fill="var(--card)" stroke="var(--chart-6)" stroke-width="1.7" />
+              <text x="800" y="328" font-size="14" font-weight="700" fill="var(--foreground)">payments/ (Atomic Ledger)</text>
+              <text x="800" y="348" font-size="12" fill="var(--muted-foreground)">Models: Transaction, CreditLog</text>
+              <text x="800" y="366" font-size="12" fill="var(--muted-foreground)">WalletBalanceView + DepositView (PENDING)</text>
+              <text x="800" y="384" font-size="12" fill="var(--muted-foreground)">MockPaymentWebhookView:</text>
+              <text x="800" y="402" font-size="12" fill="var(--muted-foreground)">HasValidWebhookSignature (HMAC-SHA256)</text>
+              <text x="800" y="420" font-size="12" fill="var(--muted-foreground)">CreditService: @transaction.atomic + lock</text>
+              <text x="800" y="440" font-size="12" fill="var(--chart-6)">$1.00 base / $1.05 stream (+5%)</text>
+            </g>
+
+            <!-- NODES: LAYER 4 & 5 -->
+            <g class="svg-node" data-module="database">
+              <rect class="node-box" x="28" y="528" width="334" height="114" rx="8" fill="var(--card)" stroke="var(--chart-3)" stroke-width="1.6" />
+              <text x="42" y="550" font-size="14" font-weight="700" fill="var(--foreground)">Relational DB (Adaptive Backend)</text>
+              <text x="42" y="570" font-size="12" fill="var(--muted-foreground)">Prod: Neon PostgreSQL (DATABASE_URL, SSL=on)</text>
+              <text x="42" y="588" font-size="12" fill="var(--muted-foreground)">Docker: postgres:15 (conn_max_age=600)</text>
+              <text x="42" y="606" font-size="12" fill="var(--muted-foreground)">Local/CI: db.sqlite3 zero-config fallback</text>
+              <text x="42" y="626" font-size="12" fill="var(--chart-3)">select_for_update() row locks on wallet &amp; jobs</text>
+            </g>
+
+            <g class="svg-node" data-module="redis">
+              <rect class="node-box" x="380" y="528" width="340" height="114" rx="8" fill="var(--card)" stroke="var(--chart-3)" stroke-width="1.6" />
+              <text x="394" y="550" font-size="14" font-weight="700" fill="var(--foreground)">Redis &amp; Channel / Celery Layer</text>
+              <text x="394" y="570" font-size="12" fill="var(--muted-foreground)">REDIS_URL set -&gt; RedisChannelLayer (10s timeout)</text>
+              <text x="394" y="588" font-size="12" fill="var(--muted-foreground)">REDIS_URL unset -&gt; InMemoryChannelLayer fallback</text>
+              <text x="394" y="606" font-size="12" fill="var(--muted-foreground)">CELERY_BROKER_URL unset -&gt; ALWAYS_EAGER=True</text>
+              <text x="394" y="626" font-size="12" fill="var(--chart-3)">Groups: dashboard_updates, user_{id}, node_{id}</text>
+            </g>
+
+            <g class="svg-node" data-module="cicd">
+              <rect class="node-box" x="762" y="528" width="330" height="114" rx="8" fill="var(--card)" stroke="var(--chart-4)" stroke-width="1.6" />
+              <text x="776" y="550" font-size="14" font-weight="700" fill="var(--foreground)">GitHub Actions + Build Chain</text>
+              <text x="776" y="570" font-size="12" fill="var(--muted-foreground)">test-and-quality: pytest (&gt;=70% cov), vitest, pylint, radon</text>
+              <text x="776" y="588" font-size="12" fill="var(--muted-foreground)">security-scan: gitleaks, pip/npm audit, bandit, trivy</text>
+              <text x="776" y="606" font-size="12" fill="var(--muted-foreground)">deploy.yml: workflow_run gate -&gt; Vercel CLI + Render</text>
+              <text x="776" y="626" font-size="12" fill="var(--chart-4)">uv lock + requirements.txt + Makefile/bat</text>
+            </g>
+
+            <!-- ARROWS -->
+            <!-- Frontend -> Edge/ASGI -->
+            <path d="M 180 140 L 180 194" stroke="var(--chart-1)" stroke-width="2" fill="none" marker-end="url(#arr-http)" />
+            <path d="M 330 140 L 330 176 L 620 176 L 620 194" stroke="var(--chart-2)" stroke-width="2" stroke-dasharray="4 3" fill="none" marker-end="url(#arr-ws)" />
+            <!-- Frontend <-> OAuth IdPs -->
+            <path d="M 393 84 L 408 84" stroke="var(--chart-5)" stroke-width="2" fill="none" marker-end="url(#arr-http)" />
+            <!-- Agent <-> ASGI WS -->
+            <path d="M 885 140 L 885 194" stroke="var(--chart-2)" stroke-width="2" fill="none" marker-end="url(#arr-ws)" marker-start="url(#arr-ws)" />
+            <!-- Edge & ASGI -> Django Apps -->
+            <path d="M 195 246 L 195 302" stroke="var(--chart-1)" stroke-width="2" fill="none" marker-end="url(#arr-http)" />
+            <path d="M 574 246 L 574 302" stroke="var(--chart-2)" stroke-width="2" fill="none" marker-end="url(#arr-ws)" />
+            <path d="M 790 246 L 790 282 L 930 282 L 930 302" stroke="var(--chart-1)" stroke-width="2" fill="none" marker-end="url(#arr-http)" />
+            <!-- Computing <-> Payments -->
+            <path d="M 768 385 L 782 385" stroke="var(--chart-6)" stroke-width="1.8" fill="none" marker-end="url(#arr-http)" />
+            <!-- Core <-> Computing -->
+            <path d="M 362 385 L 376 385" stroke="var(--chart-1)" stroke-width="1.8" fill="none" marker-end="url(#arr-http)" />
+            <!-- Django Apps -> DB & Redis -->
+            <path d="M 195 464 L 195 524" stroke="var(--chart-3)" stroke-width="2" fill="none" marker-end="url(#arr-db)" />
+            <path d="M 465 464 L 465 486 L 285 486 L 285 524" stroke="var(--chart-3)" stroke-width="2" fill="none" marker-end="url(#arr-db)" />
+            <path d="M 880 464 L 880 486 L 340 486 L 340 524" stroke="var(--chart-3)" stroke-width="2" fill="none" marker-end="url(#arr-db)" />
+            <path d="M 575 464 L 575 524" stroke="var(--chart-2)" stroke-width="2" fill="none" marker-end="url(#arr-ws)" marker-start="url(#arr-ws)" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Inspector Card for Clicked Topology Module -->
+      <div id="topology-inspector" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ER SCHEMA ==================== -->
+    <section id="tab-schema" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-[var(--foreground)]">Entity-Relationship Diagram &amp; Schema Mechanics</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Exact field definitions, foreign-key cascade behaviors, unique indexes, and JSON payload contracts across all 8 models.</p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <span class="px-2 py-0.5 rounded code-chip">FK CASCADE</span>
+            <span class="px-2 py-0.5 rounded code-chip">FK SET_NULL (audit preservation)</span>
+            <span class="px-2 py-0.5 rounded code-chip">select_for_update()</span>
+          </div>
+        </div>
+
+        <div class="w-full overflow-x-auto bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-2">
+          <svg viewBox="0 0 1140 620" class="w-full min-w-[960px] h-auto select-none">
+            <defs>
+              <marker id="er-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)" />
+              </marker>
+            </defs>
+
+            <!-- core.User (Center-Top) -->
+            <g>
+              <rect x="400" y="20" width="330" height="162" rx="8" fill="var(--card)" stroke="var(--chart-1)" stroke-width="2" />
+              <rect x="400" y="20" width="330" height="32" rx="8" fill="color-mix(in srgb, var(--chart-1) 18%, transparent)" />
+              <text x="414" y="41" font-size="13" font-weight="700" fill="var(--foreground)">core.User (extends AbstractUser)</text>
+              <text x="414" y="72" font-size="12" fill="var(--foreground)">PK  id : BigAutoField</text>
+              <text x="414" y="92" font-size="12" fill="var(--muted-foreground)">username, email, password, is_staff ...</text>
+              <text x="414" y="112" font-size="12" fill="var(--foreground)">role : CharField(20) [USER | PROVIDER]</text>
+              <text x="414" y="132" font-size="12" fill="var(--chart-6)">wallet_balance : Decimal(12,2) = 100.00</text>
+              <text x="414" y="156" font-size="12" fill="var(--muted-foreground)">AUTH_USER_MODEL = "core.User"</text>
+            </g>
+
+            <!-- core.AgentToken (Top-Left) -->
+            <g>
+              <rect x="24" y="24" width="315" height="166" rx="8" fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.6" />
+              <rect x="24" y="24" width="315" height="32" rx="8" fill="color-mix(in srgb, var(--chart-1) 14%, transparent)" />
+              <text x="38" y="45" font-size="13" font-weight="700" fill="var(--foreground)">core.AgentToken</text>
+              <text x="38" y="76" font-size="12" fill="var(--foreground)">PK  id : BigAutoField</text>
+              <text x="38" y="96" font-size="12" fill="var(--primary)">FK  user -&gt; User (CASCADE, agent_tokens)</text>
+              <text x="38" y="116" font-size="12" fill="var(--chart-1)">token_hash : CharField(64) UNIQUE + INDEX</text>
+              <text x="38" y="136" font-size="12" fill="var(--muted-foreground)">label : CharField(100) ['Default Agent']</text>
+              <text x="38" y="156" font-size="12" fill="var(--muted-foreground)">is_active : Bool [True] | last_used : DT?</text>
+              <text x="38" y="176" font-size="12" fill="var(--muted-foreground)">@classmethod generate / validate</text>
+            </g>
+
+            <!-- sites.Site (Top-Right) -->
+            <g>
+              <rect x="805" y="24" width="310" height="114" rx="8" fill="var(--card)" stroke="var(--chart-5)" stroke-width="1.5" />
+              <rect x="805" y="24" width="310" height="32" rx="8" fill="color-mix(in srgb, var(--chart-5) 14%, transparent)" />
+              <text x="819" y="45" font-size="13" font-weight="700" fill="var(--foreground)">django.contrib.sites.Site (allauth)</text>
+              <text x="819" y="76" font-size="12" fill="var(--foreground)">PK  id = 1 (SITE_ID = 1)</text>
+              <text x="819" y="96" font-size="12" fill="var(--muted-foreground)">domain : CharField (RENDER_EXTERNAL_HOST)</text>
+              <text x="819" y="118" font-size="12" fill="var(--muted-foreground)">name : 'GPU Connect' (synced in build.sh)</text>
+            </g>
+
+            <!-- computing.Node (Middle-Left) -->
+            <g>
+              <rect x="24" y="246" width="320" height="162" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.7" />
+              <rect x="24" y="246" width="320" height="32" rx="8" fill="color-mix(in srgb, var(--chart-2) 15%, transparent)" />
+              <text x="38" y="267" font-size="13" font-weight="700" fill="var(--foreground)">computing.Node</text>
+              <text x="38" y="298" font-size="12" fill="var(--foreground)">PK  id : BigAutoField</text>
+              <text x="38" y="318" font-size="12" fill="var(--primary)">FK  owner -&gt; User (CASCADE)</text>
+              <text x="38" y="338" font-size="12" fill="var(--chart-2)">node_id : CharField(100) UNIQUE</text>
+              <text x="38" y="358" font-size="12" fill="var(--muted-foreground)">gpu_info : JSON {provider, models[], platform}</text>
+              <text x="38" y="378" font-size="12" fill="var(--muted-foreground)">is_active : Bool | last_heartbeat : auto_now</text>
+              <text x="38" y="398" font-size="12" fill="var(--muted-foreground)">Stale cutoff: 45s (NODE_STALE_THRESHOLD)</text>
+            </g>
+
+            <!-- computing.ChatSession (Middle-Center) -->
+            <g>
+              <rect x="405" y="230" width="320" height="122" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.7" />
+              <rect x="405" y="230" width="320" height="32" rx="8" fill="color-mix(in srgb, var(--chart-2) 15%, transparent)" />
+              <text x="419" y="251" font-size="13" font-weight="700" fill="var(--foreground)">computing.ChatSession</text>
+              <text x="419" y="282" font-size="12" fill="var(--foreground)">PK  id : BigAutoField</text>
+              <text x="419" y="302" font-size="12" fill="var(--primary)">FK  user -&gt; User (CASCADE, sessions)</text>
+              <text x="419" y="322" font-size="12" fill="var(--muted-foreground)">name : CharField(255) ['New Chat']</text>
+              <text x="419" y="342" font-size="12" fill="var(--muted-foreground)">Auto-titled on 1st prompt[:30]</text>
+            </g>
+
+            <!-- computing.Job (Bottom-Center) -->
+            <g>
+              <rect x="372" y="396" width="386" height="206" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="2" />
+              <rect x="372" y="396" width="386" height="32" rx="8" fill="color-mix(in srgb, var(--chart-2) 20%, transparent)" />
+              <text x="386" y="417" font-size="13" font-weight="700" fill="var(--foreground)">computing.Job</text>
+              <text x="386" y="446" font-size="12" fill="var(--foreground)">PK  id : BigAutoField</text>
+              <text x="386" y="466" font-size="12" fill="var(--primary)">FK  user -&gt; User (CASCADE, jobs)</text>
+              <text x="386" y="486" font-size="12" fill="var(--primary)">FK  session -&gt; ChatSession? (CASCADE, jobs)</text>
+              <text x="386" y="506" font-size="12" fill="var(--warning)">FK  node -&gt; Node? (SET_NULL, jobs)</text>
+              <text x="386" y="526" font-size="12" fill="var(--chart-2)">status : PENDING | RUNNING | COMPLETED | FAILED</text>
+              <text x="386" y="546" font-size="12" fill="var(--muted-foreground)">input_data : JSON {prompt, model, stream}</text>
+              <text x="386" y="566" font-size="12" fill="var(--muted-foreground)">result : JSON {output | error} | cost : Dec(10,2)</text>
+              <text x="386" y="586" font-size="12" fill="var(--muted-foreground)">created_at, completed_at : DateTime</text>
+            </g>
+
+            <!-- payments.Transaction (Middle-Right) -->
+            <g>
+              <rect x="805" y="218" width="310" height="162" rx="8" fill="var(--card)" stroke="var(--chart-6)" stroke-width="1.7" />
+              <rect x="805" y="218" width="310" height="32" rx="8" fill="color-mix(in srgb, var(--chart-6) 15%, transparent)" />
+              <text x="819" y="239" font-size="13" font-weight="700" fill="var(--foreground)">payments.Transaction</text>
+              <text x="819" y="270" font-size="12" fill="var(--foreground)">PK  id : BigAutoField</text>
+              <text x="819" y="290" font-size="12" fill="var(--primary)">FK  user -&gt; User (CASCADE)</text>
+              <text x="819" y="310" font-size="12" fill="var(--muted-foreground)">type : DEPOSIT | WITHDRAWAL</text>
+              <text x="819" y="330" font-size="12" fill="var(--chart-6)">status : PENDING | SUCCESS | FAILED</text>
+              <text x="819" y="350" font-size="12" fill="var(--muted-foreground)">amount : Dec(12,2) | currency : 'USD'</text>
+              <text x="819" y="370" font-size="12" fill="var(--muted-foreground)">gateway_id : CharField(100)</text>
+            </g>
+
+            <!-- payments.CreditLog (Bottom-Right) -->
+            <g>
+              <rect x="805" y="424" width="310" height="142" rx="8" fill="var(--card)" stroke="var(--chart-6)" stroke-width="1.7" />
+              <rect x="805" y="424" width="310" height="32" rx="8" fill="color-mix(in srgb, var(--chart-6) 15%, transparent)" />
+              <text x="819" y="445" font-size="13" font-weight="700" fill="var(--foreground)">payments.CreditLog (Ledger)</text>
+              <text x="819" y="476" font-size="12" fill="var(--foreground)">PK  id : BigAutoField</text>
+              <text x="819" y="496" font-size="12" fill="var(--primary)">FK  user -&gt; User (CASCADE)</text>
+              <text x="819" y="516" font-size="12" fill="var(--chart-6)">amount : Dec(12,2) (+/- signed)</text>
+              <text x="819" y="536" font-size="12" fill="var(--muted-foreground)">description : CharField(255)</text>
+              <text x="819" y="556" font-size="12" fill="var(--muted-foreground)">created_at : auto_now_add</text>
+            </g>
+
+            <!-- RELATION LINES -->
+            <!-- User -> AgentToken -->
+            <path d="M 400 84 L 344 84" stroke="var(--primary)" stroke-width="1.8" fill="none" marker-end="url(#er-arr)" />
+            <text x="352" y="76" font-size="12" fill="var(--primary)">1:N</text>
+
+            <!-- User -> Node -->
+            <path d="M 400 135 L 368 135 L 368 308 L 348 308" stroke="var(--primary)" stroke-width="1.8" fill="none" marker-end="url(#er-arr)" />
+            <text x="348" y="218" font-size="12" fill="var(--primary)">1:N</text>
+
+            <!-- User -> ChatSession -->
+            <path d="M 565 182 L 565 225" stroke="var(--primary)" stroke-width="1.8" fill="none" marker-end="url(#er-arr)" />
+            <text x="572" y="212" font-size="12" fill="var(--primary)">1:N</text>
+
+            <!-- ChatSession -> Job -->
+            <path d="M 565 352 L 565 391" stroke="var(--primary)" stroke-width="1.8" fill="none" marker-end="url(#er-arr)" />
+            <text x="572" y="380" font-size="12" fill="var(--primary)">0..1:N</text>
+
+            <!-- Node -> Job (SET_NULL) -->
+            <path d="M 184 408 L 184 504 L 367 504" stroke="var(--warning)" stroke-width="1.8" stroke-dasharray="5 3" fill="none" marker-end="url(#er-arr)" />
+            <text x="200" y="494" font-size="12" fill="var(--warning)">0..1:N (SET_NULL)</text>
+
+            <!-- User -> Job (around left/bottom of ChatSession) -->
+            <path d="M 400 165 L 382 165 L 382 391" stroke="var(--primary)" stroke-width="1.8" fill="none" marker-end="url(#er-arr)" />
+
+            <!-- User -> Transaction -->
+            <path d="M 730 140 L 775 140 L 775 288 L 800 288" stroke="var(--primary)" stroke-width="1.8" fill="none" marker-end="url(#er-arr)" />
+            <text x="745" y="196" font-size="12" fill="var(--primary)">1:N</text>
+
+            <!-- User -> CreditLog -->
+            <path d="M 730 158 L 762 158 L 762 494 L 800 494" stroke="var(--primary)" stroke-width="1.8" fill="none" marker-end="url(#er-arr)" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Schema Design Notes -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs sm:text-sm">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1.5">
+          <div class="font-semibold text-[var(--foreground)]">Custom User via <span class="code-chip px-1.5 py-0.5 rounded">AbstractUser</span></div>
+          <p class="text-xs text-[var(--muted-foreground)]">Retains Django's auth/admin/allauth compatibility while embedding <code class="code-chip px-1 rounded">wallet_balance</code> (default $100.00) and <code class="code-chip px-1 rounded">role</code> directly to avoid extra joins on every balance-gated request. Any user can still act as both Consumer and Provider.</p>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1.5">
+          <div class="font-semibold text-[var(--foreground)]"><span class="code-chip px-1.5 py-0.5 rounded">AgentToken</span> SHA-256 Digest Only</div>
+          <p class="text-xs text-[var(--muted-foreground)]">Raw tokens (<code class="code-chip px-1 rounded">gpc_</code> + 32 random bytes = 64 hex chars) are displayed once at creation. DB persists only SHA-256 digest in <code class="code-chip px-1 rounded">CharField(max_length=64, unique=True)</code>. High-entropy keys remove the need for per-token salt/bcrypt overhead on 15s WebSocket heartbeats.</p>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1.5">
+          <div class="font-semibold text-[var(--foreground)]">Audit Preservation on <span class="code-chip px-1.5 py-0.5 rounded">Job.node</span></div>
+          <p class="text-xs text-[var(--muted-foreground)]">While user-owned assets cascade on User deletion, <code class="code-chip px-1 rounded">Job.node</code> uses <code class="code-chip px-1 rounded">on_delete=models.SET_NULL</code> so removing/recreating a GPU node never wipes historical job outputs, billing costs, or consumer chat history.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: FLOWS & STATE MACHINES ==================== -->
+    <section id="tab-flows" class="hidden space-y-4">
+      <!-- Flow Sub-selector -->
+      <div class="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1">
+        <button class="sub-pill px-3.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-flow="inference" data-active="true">Inference &amp; Streaming Sequence</button>
+        <button class="sub-pill px-3.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-flow="fsm" data-active="false">Job &amp; Node State Machines</button>
+        <button class="sub-pill px-3.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-flow="oauth" data-active="false">Cross-Domain OAuth -> JWT Bridge</button>
+        <button class="sub-pill px-3.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-flow="agent" data-active="false">Agent Token Auth &amp; 15s Revocation</button>
+        <button class="sub-pill px-3.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-flow="webhook" data-active="false">Payments &amp; HMAC Webhook</button>
+      </div>
+
+      <div id="flow-container" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: DESIGN DECISIONS MATRIX ==================== -->
+    <section id="tab-decisions" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-1.5">
+            <button class="dec-filter px-3 py-1 rounded-md text-xs font-medium border border-[var(--border)] cursor-pointer" data-cat="all" data-active="true">All (28)</button>
+            <button class="dec-filter px-3 py-1 rounded-md text-xs font-medium border border-[var(--border)] cursor-pointer" data-cat="Auth &amp; Security">Auth &amp; Security</button>
+            <button class="dec-filter px-3 py-1 rounded-md text-xs font-medium border border-[var(--border)] cursor-pointer" data-cat="Computing &amp; WS">Computing &amp; WS</button>
+            <button class="dec-filter px-3 py-1 rounded-md text-xs font-medium border border-[var(--border)] cursor-pointer" data-cat="Data &amp; Payments">Data &amp; Payments</button>
+            <button class="dec-filter px-3 py-1 rounded-md text-xs font-medium border border-[var(--border)] cursor-pointer" data-cat="Agent &amp; Frontend">Agent &amp; Frontend</button>
+            <button class="dec-filter px-3 py-1 rounded-md text-xs font-medium border border-[var(--border)] cursor-pointer" data-cat="Infra &amp; CI/CD">Infra &amp; CI/CD</button>
+          </div>
+          <input id="dec-search" type="search" placeholder="Search decisions, files, settings..." class="px-3 py-1.5 rounded-lg text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] w-full sm:w-64 outline-none focus:border-[var(--primary)]" />
+        </div>
+        <div id="decisions-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // ==================== DATA: TOPOLOGY INSPECTOR ====================
+    const MODULE_DETAILS = {
+      frontend: {
+        title: "React 19 + TypeScript SPA (Vercel)",
+        badge: "frontend/src/",
+        color: "var(--chart-1)",
+        summary: "Single-page consumer/provider web client served independently on Vercel with auto-deploys disabled in vercel.json so production only ships after CI quality gates pass.",
+        components: [
+          "App.tsx — Routes (/, /login, /register, /oauth/callback, ProtectedRoute /dashboard), live Marketplace cards & hero network stats.",
+          "AuthContext.tsx — Persists JWT access token in localStorage, attaches global Axios Authorization Bearer header, auto-logouts on any 401 response.",
+          "DashboardContext.tsx — Persistent ws://.../ws/dashboard/?token=<jwt> socket with 3s reconnect loop, ChatSession state + immutable streamed_text accumulator.",
+          "Dashboard.tsx — 5 tabs: Overview, Playground (multi-turn ChatSession + Stream +5% toggle), Provider (AgentTokenManager + Recharts analytics), Wallet, Network."
+        ],
+        choices: [
+          "WebSocket push instead of HTTP polling: eliminates /stats and /models polling overhead; updates models, balance, job status, and streaming chunks in real time.",
+          "URL rewrite rule in vercel.json: forwards all non-/downloads/* routes to /index.html while allowing direct binary downloads from /downloads/*."
+        ]
+      },
+      "oauth-ext": {
+        title: "External OAuth Providers & Allauth Bridge",
+        badge: "Google · GitHub · Microsoft",
+        color: "var(--chart-5)",
+        summary: "Social login initiated from Login.tsx redirects the browser straight to the backend (/accounts/<provider>/login/), isolating OAuth secrets on Django.",
+        components: [
+          "settings.py — SOCIALACCOUNT_PROVIDERS (Google, GitHub with VERIFIED_EMAIL=False, Microsoft), SOCIALACCOUNT_LOGIN_ON_GET=True (skips interstitial confirmation page).",
+          "core/adapters.py — MySocialAccountAdapter sets auto-signup, infers username from login/email prefix, and redirects auth errors gracefully back to React /login?error=oauth_failed."
+        ],
+        choices: [
+          "Same-domain SessionAuthentication handoff + URL Fragment (#) tokens: Chrome blocks third-party cross-site cookies between vercel.app and onrender.com. Having allauth complete on onrender.com and redirect with JWTs in window.location.hash avoids cross-site cookie failures and keeps JWTs out of server access logs."
+        ]
+      },
+      agent: {
+        title: "Standalone Provider Agent CLI",
+        badge: "agent/agent_ollama.py",
+        color: "var(--chart-2)",
+        summary: "Zero-Python-setup binary (.exe via Windows make.bat, .zip bundles via Makefile) turning any Ollama workstation into an active marketplace node.",
+        components: [
+          "_load_env_local() — Loads .env.local relative to script or PyInstaller frozen exe.",
+          "Token store — Persists gpc_ token in ~/.gpuconnect/token with chmod 0o600; first run opens Dashboard Provider tab in browser.",
+          "agent_loop() — Discovers models via Ollama GET /api/tags, opens persistent aiohttp WS to /ws/computing/ with heartbeat=20 and 5s reconnect backoff.",
+          "execute_task() — Non-blocking asyncio.create_task per job, 600s Ollama timeout, newline-framed NDJSON stream buffer emitting job_stream frames."
+        ],
+        choices: [
+          "Outbound WebSocket agent instead of inbound HTTP webhook: lets home GPUs behind NAT/firewalls connect safely without opening ports or configuring UPnP/TLS.",
+          "Newline byte buffer for Ollama streaming: TCP chunks do not always align on JSON boundaries; splitting on \\n avoids corrupted partial JSON frames."
+        ]
+      },
+      edge: {
+        title: "Edge Proxy, Static Assets & Cross-Origin Security",
+        badge: "backend/config/settings.py",
+        color: "var(--chart-4)",
+        summary: "Hardened Django middleware pipeline bridging Render's TLS reverse proxy, cross-origin Vercel SPA requests, and static admin/DRF UI assets.",
+        components: [
+          "SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https') + USE_X_FORWARDED_HOST = True so OAuth callback URLs build https:// links behind Render's TLS termination.",
+          "WhiteNoiseMiddleware + CompressedManifestStaticFilesStorage serves /admin and DRF browsable API assets directly from Django without S3 or Nginx.",
+          "DEBUG = os.environ.get('DJANGO_DEBUG', 'False') == 'True' with fail-fast Runtime/ValueError if DJANGO_SECRET_KEY is unset when not DEBUG."
+        ],
+        choices: [
+          "CORS_ALLOWED_ORIGINS vs CSRF_TRUSTED_ORIGINS split: JWT Bearer calls rely on CORS headers; Session-backed /admin and allauth OAuth forms rely on CSRF_TRUSTED_ORIGINS and environment-gated SameSite ('None'+Secure in prod, 'Lax' in dev)."
+        ]
+      },
+      asgi: {
+        title: "Daphne ASGI Protocol Router",
+        badge: "backend/config/asgi.py & Procfile",
+        color: "var(--chart-2)",
+        summary: "Single-process async/sync gateway running Daphne on Render and Docker, dispatching standard HTTP traffic to Django and long-lived WebSockets to Channels.",
+        components: [
+          "Procfile — web: daphne -b 0.0.0.0 -p $PORT config.asgi:application.",
+          "ProtocolTypeRouter — Routes 'http' to get_asgi_application() and 'websocket' through AuthMiddlewareStack(URLRouter(computing.routing.websocket_urlpatterns)).",
+          "Note on import ordering — django.setup() runs explicitly before importing Consumers/Routing to prevent AppRegistryNotReady errors."
+        ],
+        choices: [
+          "Daphne in INSTALLED_APPS above staticfiles: allows running ASGI/WebSockets cleanly both locally and in production under a single worker command."
+        ]
+      },
+      core: {
+        title: "core/ — Identity, JWT & Agent Token Management",
+        badge: "backend/core/",
+        color: "var(--chart-1)",
+        summary: "Handles user lifecycle, JWT issuance, OAuth session-to-JWT bridging, and cryptographically hashed provider agent credentials.",
+        components: [
+          "User(AbstractUser) — Adds role ('USER' | 'PROVIDER') and wallet_balance (default $100.00).",
+          "AgentToken — token_hash = SHA-256(raw_token), unique + db_index; capped at 10 active tokens per user; soft revocation via is_active=False.",
+          "RegisterSerializer — Delegates password strength verification to Django AUTH_PASSWORD_VALIDATORS.",
+          "HealthCheckView — AllowAny GET /api/core/health/ returning service status & UTC timestamp."
+        ],
+        choices: [
+          "@staticmethod hash_token vs @classmethod generate/validate: pure hashing avoids touching cls, while factory/lookup methods operate on cls.objects.",
+          "10-token active limit per user: prevents token spam and encourages clean credential hygiene per machine."
+        ]
+      },
+      computing: {
+        title: "computing/ — Matchmaking, Guards & Real-Time Consumers",
+        badge: "backend/computing/",
+        color: "var(--chart-2)",
+        summary: "Orchestrates third-party GPU discovery, atomic job reservation, token streaming, completion/failure settlement, and live dashboard telemetry.",
+        components: [
+          "JobSubmissionView — Validates session ownership, excludes self-owned nodes, prefers matching model node by -last_heartbeat, atomically debits $1.00 ($1.05 stream), pushes job_dispatch.",
+          "GPUConsumer — Handles WS register, 15s _keep_alive token re-validation + heartbeat touch, anti-hijack select_for_update, job_stream authorization check, and atomic _complete_job / _fail_job.",
+          "DashboardConsumer — Optional ?token=<jwt> auth; pushes public stats/models updates globally and private balance/jobs/job_stream/provider_stats to user_{id}.",
+          "tasks.py — Legacy Celery matchmaking task find_node_for_job (note: current JobSubmissionView dispatches directly to node_{id})."
+        ],
+        choices: [
+          "Triple self-serve guard: blocked at node selection (.exclude(owner=user)), blocked at job_dispatch push, and blocked at _can_transition_job so users cannot farm credits from their own GPUs.",
+          "45s NODE_STALE_THRESHOLD cleanup: handles crashed agents whose TCP WS drop didn't trigger clean disconnect()."
+        ]
+      },
+      payments: {
+        title: "payments/ — Atomic Wallet, Ledger & HMAC Webhooks",
+        badge: "backend/payments/",
+        color: "var(--chart-6)",
+        summary: "Manages user balances safely under concurrency via pessimistic row locks and append-only CreditLog audit trails.",
+        components: [
+          "Transaction — Tracks DEPOSIT/WITHDRAWAL lifecycle (PENDING -> SUCCESS | FAILED) and external gateway_id.",
+          "CreditLog — Immutable ledger recording signed (+/-) amounts and job/deposit descriptions.",
+          "HasValidWebhookSignature — Verifies HMAC-SHA256 over '{transaction_id}:' + request.body using constant-time hmac.compare_digest; disabled if PAYMENT_WEBHOOK_SECRET is empty.",
+          "CreditService — @transaction.atomic + select_for_update() on both Transaction and User."
+        ],
+        choices: [
+          "Observed billing nuance in codebase: JobSubmissionView debits $1.00 ($1.05 streaming) upfront; GPUConsumer._complete_job credits PROVIDER_SHARE = $1.00, while utils.py & Dashboard wallet text display $0.80 provider earnings."
+        ]
+      },
+      database: {
+        title: "Relational Database Plane",
+        badge: "Neon Postgres / Docker / SQLite",
+        color: "var(--chart-3)",
+        summary: "Zero-friction local SQLite setup seamlessly promotes to pooled SSL PostgreSQL whenever DATABASE_URL is supplied.",
+        components: [
+          "dj_database_url.config(conn_max_age=600, ssl_require=not DEBUG) enables 10-minute persistent connection reuse and enforces TLS in production.",
+          "Pessimistic locking (select_for_update) protects node registration ownership, wallet deductions, provider payouts, and payment webhook processing from concurrent race conditions."
+        ],
+        choices: [
+          "Runtime toggle in settings.py instead of separate settings modules reduces dev/prod drift while failing fast on missing DJANGO_SECRET_KEY in production."
+        ]
+      },
+      redis: {
+        title: "Redis, Channel Layers & Celery Eager Fallback",
+        badge: "REDIS_URL / CELERY_BROKER_URL",
+        color: "var(--chart-3)",
+        summary: "Pub/sub backbone linking HTTP views, Dashboard WebSockets, and GPU Node WebSockets across processes — with zero-dependency fallbacks for single-instance free tier / tests.",
+        components: [
+          "CHANNEL_LAYERS — Uses channels_redis.RedisChannelLayer (10s socket_timeout) when REDIS_URL exists, otherwise drops cleanly to InMemoryChannelLayer.",
+          "CELERY — Runs tasks synchronously in-process (CELERY_TASK_ALWAYS_EAGER=True) if CELERY_BROKER_URL is unset.",
+          "Channel Groups — Public 'dashboard_updates', public 'gpu_nodes', private 'user_{user_id}', per-node 'node_{node_id}'."
+        ],
+        choices: [
+          "Graceful in-memory fallback lets Render Free single-process ASGI deployments run WebSockets smoothly without paying for a managed Redis instance during beta."
+        ]
+      },
+      cicd: {
+        title: "GitHub Actions Gates, Security Scans & Packaging",
+        badge: ".github/workflows/ + uv",
+        color: "var(--chart-4)",
+        summary: "Strict gated CI/CD architecture preventing untested or vulnerable code from reaching Vercel or Render.",
+        components: [
+          "test-and-quality.yml — pytest (>=70% coverage gate), vitest, Pylint (fails on non-import E-level errors), Radon CC & MI metrics -> PR comment.",
+          "security-scan.yml — Gitleaks (full history, including workflow YAML files), pip-audit, npm audit --omit=dev --audit-level=high, Bandit (excluding .venv), Trivy FS -> SARIF.",
+          "deploy.yml — Triggered only via workflow_run completion of Test & Code Quality on main (or manual dispatch) -> Vercel CLI prebuilt deploy + Render deploy hook.",
+          "uv + pyproject.toml -> uv.lock + requirements.txt; .dockerignore skips .venv, __pycache__, .pytest_cache, db.sqlite3, .env*."
+        ],
+        choices: [
+          "Disabling vendor Git auto-deploys ensures failing tests or quality gates block production pushes automatically via deploy.yml."
+        ]
+      }
+    };
+
+    // ==================== DATA: FLOW DIAGRAMS ====================
+    const FLOW_DIAGRAMS = {
+      inference: {
+        title: "1. End-to-End Inference, Debit, Streaming & Settlement Sequence",
+        subtitle: "Complete lifecycle across Consumer SPA -> REST -> Channels -> Provider Agent -> Ollama -> Settlement",
+        notes: [
+          "Step 2 reserves funds atomically (select_for_update) BEFORE dispatching so concurrent submissions cannot double-spend a balance.",
+          "Step 4 uses _select_target_node (preferring nodes whose gpu_info['models'] includes requested model, sorted by -last_heartbeat) excluding nodes owned by request.user.",
+          "Steps 6-8 guard every job_stream and job_result frame by verifying job.node.owner_id == provider_user_id and node_id match."
+        ],
+        svg: `
+          <svg viewBox="0 0 1120 530" class="w-full min-w-[920px] h-auto select-none">
+            <defs>
+              <marker id="sq-1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-1)" /></marker>
+              <marker id="sq-2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-2)" /></marker>
+              <marker id="sq-3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success)" /></marker>
+            </defs>
+            <!-- Actors -->
+            <rect x="20" y="16" width="150" height="44" rx="6" fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.6"/>
+            <text x="95" y="42" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">Consumer SPA</text>
+            <line x1="95" y1="60" x2="95" y2="510" stroke="var(--border)" stroke-dasharray="4 4" />
+
+            <rect x="215" y="16" width="170" height="44" rx="6" fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.6"/>
+            <text x="300" y="42" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">Django REST + DB</text>
+            <line x1="300" y1="60" x2="300" y2="510" stroke="var(--border)" stroke-dasharray="4 4" />
+
+            <rect x="430" y="16" width="175" height="44" rx="6" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.6"/>
+            <text x="517" y="42" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">Channels / Consumers</text>
+            <line x1="517" y1="60" x2="517" y2="510" stroke="var(--border)" stroke-dasharray="4 4" />
+
+            <rect x="655" y="16" width="185" height="44" rx="6" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.6"/>
+            <text x="747" y="42" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">Provider Agent (WS)</text>
+            <line x1="747" y1="60" x2="747" y2="510" stroke="var(--border)" stroke-dasharray="4 4" />
+
+            <rect x="890" y="16" width="200" height="44" rx="6" fill="var(--card)" stroke="var(--chart-3)" stroke-width="1.6"/>
+            <text x="990" y="42" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">Local Ollama :11434</text>
+            <line x1="990" y1="60" x2="990" y2="510" stroke="var(--border)" stroke-dasharray="4 4" />
+
+            <!-- Messages -->
+            <!-- 1 -->
+            <path d="M 95 92 L 294 92" stroke="var(--chart-1)" stroke-width="2" marker-end="url(#sq-1)"/>
+            <text x="195" y="84" font-size="12" text-anchor="middle" fill="var(--foreground)">1. POST /api/computing/submit-job/ (Bearer JWT)</text>
+            <!-- 2 -->
+            <rect x="308" y="102" width="186" height="54" rx="6" fill="color-mix(in srgb, var(--chart-6) 10%, var(--card))" stroke="var(--chart-6)"/>
+            <text x="316" y="121" font-size="12" font-weight="600" fill="var(--foreground)">2. atomic + select_for_update()</text>
+            <text x="316" y="139" font-size="12" fill="var(--muted-foreground)">Exclude own nodes, debit $1.00/$1.05</text>
+            <!-- 3 -->
+            <path d="M 294 176 L 101 176" stroke="var(--chart-1)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#sq-1)"/>
+            <text x="198" y="168" font-size="12" text-anchor="middle" fill="var(--chart-1)">3. HTTP 201 {status: "submitted", job_id}</text>
+            <!-- 4 -->
+            <path d="M 300 212 L 511 212" stroke="var(--chart-2)" stroke-width="2" marker-end="url(#sq-2)"/>
+            <text x="406" y="204" font-size="12" text-anchor="middle" fill="var(--foreground)">4. group_send("node_{id}", job_dispatch)</text>
+            <!-- 5 -->
+            <path d="M 517 248 L 741 248" stroke="var(--chart-2)" stroke-width="2" marker-end="url(#sq-2)"/>
+            <text x="630" y="240" font-size="12" text-anchor="middle" fill="var(--foreground)">5. WS frame: {type: "job_dispatch", job_data}</text>
+            <!-- 6 -->
+            <path d="M 747 284 L 984 284" stroke="var(--chart-3)" stroke-width="2" marker-end="url(#sq-2)"/>
+            <text x="865" y="276" font-size="12" text-anchor="middle" fill="var(--foreground)">6. POST /api/generate (600s timeout)</text>
+            <!-- 7 Stream loop -->
+            <rect x="75" y="302" width="935" height="84" rx="8" fill="color-mix(in srgb, var(--chart-2) 6%, transparent)" stroke="var(--chart-2)" stroke-dasharray="5 3"/>
+            <text x="88" y="320" font-size="12" font-weight="700" fill="var(--chart-2)">If stream=True (+5%):</text>
+            <path d="M 984 342 L 753 342" stroke="var(--chart-2)" stroke-width="1.8" marker-end="url(#sq-2)"/>
+            <text x="868" y="334" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">NDJSON chunks (\n buffered)</text>
+            <path d="M 741 360 L 523 360" stroke="var(--chart-2)" stroke-width="1.8" marker-end="url(#sq-2)"/>
+            <text x="632" y="352" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">WS: job_stream {chunk}</text>
+            <path d="M 511 374 L 101 374" stroke="var(--chart-2)" stroke-width="1.8" marker-end="url(#sq-2)"/>
+            <text x="306" y="366" font-size="12" text-anchor="middle" fill="var(--foreground)">group user_{owner}: job_stream (DashboardConsumer)</text>
+            <!-- 8 -->
+            <path d="M 741 420 L 523 420" stroke="var(--success)" stroke-width="2" marker-end="url(#sq-3)"/>
+            <text x="632" y="412" font-size="12" text-anchor="middle" fill="var(--foreground)">7. WS: job_result {status: "success", response}</text>
+            <!-- 9 -->
+            <path d="M 511 452 L 306 452" stroke="var(--success)" stroke-width="2" marker-end="url(#sq-3)"/>
+            <text x="408" y="444" font-size="12" text-anchor="middle" fill="var(--success)">8. _complete_job(): Credit Provider + CreditLog</text>
+            <!-- 10 -->
+            <path d="M 511 492 L 101 492" stroke="var(--success)" stroke-width="2" marker-end="url(#sq-3)"/>
+            <text x="306" y="484" font-size="12" text-anchor="middle" fill="var(--foreground)">9. Push job_update, balance_update, stats_update &amp; refresh_provider_stats</text>
+          </svg>
+        `
+      },
+      fsm: {
+        title: "2. Job & Node Finite State Machines",
+        subtitle: "Verified state transitions, row locking, and heartbeat TTL management",
+        notes: [
+          "Job paths: HTTP JobSubmissionView creates Job as PENDING and dispatches directly; GPUConsumer transitions directly PENDING -> COMPLETED/FAILED via _can_transition_job() which permits PENDING or RUNNING (supporting legacy Celery path too).",
+          "Once COMPLETED or FAILED, _can_transition_job() rejects any duplicate frames to prevent double payout."
+        ],
+        svg: `
+          <svg viewBox="0 0 1120 430" class="w-full min-w-[900px] h-auto select-none">
+            <defs>
+              <marker id="fsm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--foreground)" /></marker>
+            </defs>
+
+            <!-- Left half: Job FSM -->
+            <rect x="16" y="16" width="535" height="398" rx="10" fill="var(--content)" stroke="var(--card-border)"/>
+            <text x="32" y="40" font-size="14" font-weight="700" fill="var(--foreground)">computing.Job State Machine</text>
+
+            <rect x="195" y="64" width="160" height="48" rx="24" fill="var(--card)" stroke="var(--warning)" stroke-width="2"/>
+            <text x="275" y="93" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">PENDING</text>
+
+            <rect x="355" y="170" width="150" height="46" rx="23" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.8" stroke-dasharray="4 3"/>
+            <text x="430" y="198" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">RUNNING</text>
+
+            <rect x="46" y="295" width="190" height="54" rx="10" fill="color-mix(in srgb, var(--success) 12%, var(--card))" stroke="var(--success)" stroke-width="2"/>
+            <text x="141" y="320" font-size="13" font-weight="700" text-anchor="middle" fill="var(--success)">COMPLETED</text>
+            <text x="141" y="338" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">+Provider Credit &amp; Log</text>
+
+            <rect x="322" y="295" width="190" height="54" rx="10" fill="color-mix(in srgb, var(--error) 12%, var(--card))" stroke="var(--error)" stroke-width="2"/>
+            <text x="417" y="320" font-size="13" font-weight="700" text-anchor="middle" fill="var(--error)">FAILED</text>
+            <text x="417" y="338" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">result={error}, terminal</text>
+
+            <!-- Transitions Job -->
+            <path d="M 325 112 L 410 166" stroke="var(--foreground)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#fsm-arr)"/>
+            <text x="388" y="134" font-size="12" fill="var(--muted-foreground)">Celery task (legacy)</text>
+
+            <path d="M 225 112 L 145 290" stroke="var(--success)" stroke-width="2" marker-end="url(#fsm-arr)"/>
+            <text x="64" y="196" font-size="12" fill="var(--success)">job_result: success</text>
+            <text x="64" y="213" font-size="12" fill="var(--muted-foreground)">(Direct WebSocket path)</text>
+
+            <path d="M 280 112 L 385 290" stroke="var(--error)" stroke-width="1.8" marker-end="url(#fsm-arr)"/>
+            <path d="M 430 216 L 430 290" stroke="var(--error)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#fsm-arr)"/>
+            <path d="M 375 216 L 210 290" stroke="var(--success)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#fsm-arr)"/>
+            <text x="440" y="258" font-size="12" fill="var(--error)">status != success</text>
+            <text x="32" y="388" font-size="12" fill="var(--muted-foreground)">Guard: select_for_update() + _can_transition_job() blocks replay/self-serve</text>
+
+            <!-- Right half: Node Lifecycle -->
+            <rect x="570" y="16" width="534" height="398" rx="10" fill="var(--content)" stroke="var(--card-border)"/>
+            <text x="586" y="40" font-size="14" font-weight="700" fill="var(--foreground)">computing.Node Lifecycle &amp; Stale TTL</text>
+
+            <rect x="615" y="90" width="190" height="60" rx="10" fill="var(--card)" stroke="var(--muted-foreground)" stroke-width="1.8"/>
+            <text x="710" y="116" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">INACTIVE (Offline)</text>
+            <text x="710" y="136" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">is_active = False</text>
+
+            <rect x="875" y="90" width="195" height="60" rx="10" fill="color-mix(in srgb, var(--success) 12%, var(--card))" stroke="var(--success)" stroke-width="2"/>
+            <text x="972" y="116" font-size="13" font-weight="700" text-anchor="middle" fill="var(--success)">ACTIVE (Online)</text>
+            <text x="972" y="136" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">is_active = True</text>
+
+            <!-- Transitions Node -->
+            <path d="M 805 106 L 870 106" stroke="var(--success)" stroke-width="2" marker-end="url(#fsm-arr)"/>
+            <text x="838" y="80" font-size="12" text-anchor="middle" fill="var(--success)">WS register</text>
+
+            <path d="M 870 136 L 805 136" stroke="var(--error)" stroke-width="2" marker-end="url(#fsm-arr)"/>
+            <text x="838" y="168" font-size="12" text-anchor="middle" fill="var(--error)">WS disconnect /</text>
+            <text x="838" y="185" font-size="12" text-anchor="middle" fill="var(--error)">token revoked /</text>
+            <text x="838" y="202" font-size="12" text-anchor="middle" fill="var(--error)">&gt; 45s no heartbeat</text>
+
+            <!-- Heartbeat self loop -->
+            <path d="M 972 150 C 972 225, 1055 225, 1055 154" stroke="var(--chart-2)" stroke-width="1.8" fill="none" marker-end="url(#fsm-arr)"/>
+            <text x="980" y="236" font-size="12" fill="var(--chart-2)">Every 15s: _keep_alive()</text>
+            <text x="980" y="254" font-size="12" fill="var(--muted-foreground)">re-validates token +</text>
+            <text x="980" y="272" font-size="12" fill="var(--muted-foreground)">updates last_heartbeat</text>
+
+            <!-- Lock box -->
+            <rect x="590" y="294" width="494" height="96" rx="8" fill="var(--card)" stroke="var(--chart-1)"/>
+            <text x="606" y="318" font-size="12" font-weight="700" fill="var(--foreground)">Anti-Hijack Ownership Invariant (_register_node)</text>
+            <text x="606" y="338" font-size="12" fill="var(--muted-foreground)">1. Acquires select_for_update() lock on Node(node_id=node_id).</text>
+            <text x="606" y="356" font-size="12" fill="var(--muted-foreground)">2. Rejects registration if existing.owner_id != authenticated token owner.</text>
+            <text x="606" y="374" font-size="12" fill="var(--muted-foreground)">3. Joins group node_{node_id} &amp; broadcasts stats_update/models_update.</text>
+          </svg>
+        `
+      },
+      oauth: {
+        title: "3. Cross-Domain OAuth to JWT Hash-Fragment Bridge",
+        subtitle: "Solving Chrome/Safari cross-site cookie blocking between Vercel (Frontend) and Render (Backend)",
+        notes: [
+          "Modern browsers block cross-site third-party cookies in fetch()/XHR calls, so exchanging a Django session cookie from React directly often fails.",
+          "Instead, OAuthCompleteView executes on the backend domain (same origin as the session cookie), mints SimpleJWT tokens, and passes them via URL fragment (#access=...) back to Vercel.",
+          "OAuthCallback.tsx reads the fragment client-side and immediately wipes it via window.history.replaceState()."
+        ],
+        svg: `
+          <svg viewBox="0 0 1120 380" class="w-full min-w-[900px] h-auto select-none">
+            <defs>
+              <marker id="oa-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-5)" /></marker>
+            </defs>
+            <rect x="30" y="20" width="210" height="44" rx="6" fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.6"/>
+            <text x="135" y="47" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">Vercel SPA (/login)</text>
+            <line x1="135" y1="64" x2="135" y2="360" stroke="var(--border)" stroke-dasharray="4 4"/>
+
+            <rect x="390" y="20" width="280" height="44" rx="6" fill="var(--card)" stroke="var(--chart-5)" stroke-width="1.6"/>
+            <text x="530" y="47" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">Render API (allauth + Session)</text>
+            <line x1="530" y1="64" x2="530" y2="360" stroke="var(--border)" stroke-dasharray="4 4"/>
+
+            <rect x="820" y="20" width="250" height="44" rx="6" fill="var(--card)" stroke="var(--chart-4)" stroke-width="1.6"/>
+            <text x="945" y="47" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">Google / GitHub / MS</text>
+            <line x1="945" y1="64" x2="945" y2="360" stroke="var(--border)" stroke-dasharray="4 4"/>
+
+            <path d="M 135 96 L 524 96" stroke="var(--chart-1)" stroke-width="2" marker-end="url(#oa-arr)"/>
+            <text x="330" y="88" font-size="12" text-anchor="middle" fill="var(--foreground)">1. Full navigation: GET /accounts/{provider}/login/</text>
+
+            <path d="M 530 134 L 939 134" stroke="var(--chart-5)" stroke-width="2" marker-end="url(#oa-arr)"/>
+            <text x="735" y="126" font-size="12" text-anchor="middle" fill="var(--foreground)">2. OAuth Consent + State/Nonce (HTTPS via X-Forwarded-Proto)</text>
+
+            <path d="M 945 172 L 536 172" stroke="var(--chart-4)" stroke-width="2" marker-end="url(#oa-arr)"/>
+            <text x="735" y="164" font-size="12" text-anchor="middle" fill="var(--foreground)">3. Callback -&gt; MySocialAccountAdapter + Django Session Cookie</text>
+
+            <rect x="546" y="186" width="350" height="54" rx="6" fill="color-mix(in srgb, var(--chart-5) 10%, var(--card))" stroke="var(--chart-5)"/>
+            <text x="556" y="208" font-size="12" font-weight="700" fill="var(--foreground)">4. Same-domain redirect to OAuthCompleteView</text>
+            <text x="556" y="226" font-size="12" fill="var(--muted-foreground)">SessionAuthentication OK -&gt; RefreshToken.for_user(user)</text>
+
+            <path d="M 524 274 L 141 274" stroke="var(--success)" stroke-width="2" marker-end="url(#oa-arr)"/>
+            <text x="330" y="264" font-size="12" text-anchor="middle" fill="var(--success)">5. 302 -&gt; /oauth/callback#access=...&amp;refresh=...&amp;user=...</text>
+
+            <rect x="26" y="294" width="320" height="52" rx="6" fill="color-mix(in srgb, var(--success) 10%, var(--card))" stroke="var(--success)"/>
+            <text x="36" y="314" font-size="12" font-weight="700" fill="var(--foreground)">6. OAuthCallback.tsx (React StrictMode guarded)</text>
+            <text x="36" y="332" font-size="12" fill="var(--muted-foreground)">Hash never hits server logs; stored + history.replaceState()</text>
+          </svg>
+        `
+      },
+      agent: {
+        title: "4. Agent Token Auth, Revocation & Re-validation Loop",
+        subtitle: "Zero-plaintext DB storage, per-user cap (10), and instant disconnect on revocation",
+        notes: [
+          "Raw tokens (gpc_<64 hex>) live only on the user's clipboard during generation and in ~/.gpuconnect/token (0o600).",
+          "Backend stores only SHA-256 hash; prefixes like gpc_<hash[:8]>... are displayed in Dashboard for identification.",
+          "Revoking a token sets is_active=False; within <= 15s GPUConsumer._keep_alive() detects revocation, sends auth_error, and closes the WebSocket."
+        ],
+        svg: `
+          <svg viewBox="0 0 1120 350" class="w-full min-w-[900px] h-auto select-none">
+            <defs>
+              <marker id="ag-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-2)" /></marker>
+            </defs>
+            <rect x="24" y="28" width="230" height="126" rx="8" fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.6"/>
+            <text x="38" y="52" font-size="13" font-weight="700" fill="var(--foreground)">1. Token Provisioning</text>
+            <text x="38" y="74" font-size="12" fill="var(--muted-foreground)">POST /agent-token/generate/</text>
+            <text x="38" y="94" font-size="12" fill="var(--muted-foreground)">Checks active_count &lt; 10</text>
+            <text x="38" y="114" font-size="12" fill="var(--muted-foreground)">gpc_ + secrets.token_hex(32)</text>
+            <text x="38" y="134" font-size="12" fill="var(--chart-1)">Saves SHA-256 digest only</text>
+
+            <rect x="304" y="28" width="250" height="126" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.6"/>
+            <text x="318" y="52" font-size="13" font-weight="700" fill="var(--foreground)">2. CLI Local Storage</text>
+            <text x="318" y="74" font-size="12" fill="var(--muted-foreground)">User pastes token once</text>
+            <text x="318" y="94" font-size="12" fill="var(--muted-foreground)">Written to ~/.gpuconnect/token</text>
+            <text x="318" y="114" font-size="12" fill="var(--muted-foreground)">chmod(0o600) owner-only</text>
+            <text x="318" y="134" font-size="12" fill="var(--chart-2)">Discovers Ollama /api/tags</text>
+
+            <rect x="604" y="28" width="240" height="126" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.6"/>
+            <text x="618" y="52" font-size="13" font-weight="700" fill="var(--foreground)">3. WS Handshake</text>
+            <text x="618" y="74" font-size="12" fill="var(--muted-foreground)">Connects /ws/computing/</text>
+            <text x="618" y="94" font-size="12" fill="var(--muted-foreground)">Sends register + auth_token</text>
+            <text x="618" y="114" font-size="12" fill="var(--muted-foreground)">AgentToken.validate() hash</text>
+            <text x="618" y="134" font-size="12" fill="var(--success)">Updates last_used &amp; active</text>
+
+            <rect x="894" y="28" width="202" height="126" rx="8" fill="var(--card)" stroke="var(--error)" stroke-width="1.6"/>
+            <text x="908" y="52" font-size="13" font-weight="700" fill="var(--foreground)">4. Revocation Loop</text>
+            <text x="908" y="74" font-size="12" fill="var(--muted-foreground)">Dashboard: /revoke/ -&gt; False</text>
+            <text x="908" y="94" font-size="12" fill="var(--muted-foreground)">Server _keep_alive() (15s)</text>
+            <text x="908" y="114" font-size="12" fill="var(--error)">Emits auth_error &amp; closes</text>
+            <text x="908" y="134" font-size="12" fill="var(--error)">Agent calls clear_token()</text>
+
+            <path d="M 254 91 L 298 91" stroke="var(--chart-2)" stroke-width="2" marker-end="url(#ag-arr)"/>
+            <path d="M 554 91 L 598 91" stroke="var(--chart-2)" stroke-width="2" marker-end="url(#ag-arr)"/>
+            <path d="M 844 91 L 888 91" stroke="var(--chart-2)" stroke-width="2" marker-end="url(#ag-arr)"/>
+
+            <rect x="24" y="196" width="1072" height="124" rx="8" fill="var(--content)" stroke="var(--card-border)"/>
+            <text x="42" y="222" font-size="13" font-weight="700" fill="var(--foreground)">Why Agent Tokens are Separate from Short-Lived User JWTs</text>
+            <text x="42" y="246" font-size="12" fill="var(--muted-foreground)">• Consumer Web JWTs expire in 60 min (SimpleJWT) — completely unsuitable for headless GPU workers running for days/weeks.</text>
+            <text x="42" y="268" font-size="12" fill="var(--muted-foreground)">• Independent per-machine revocation: disabling one rogue or retired GPU PC leaves other machines and browser logins unaffected.</text>
+            <text x="42" y="290" font-size="12" fill="var(--muted-foreground)">• Built-in prefix ('gpc_') enables fast client sanity-checking and makes leaked tokens immediately catchable by Gitleaks/secret scanners.</text>
+          </svg>
+        `
+      },
+      webhook: {
+        title: "5. Payment Deposits, HMAC Webhook Auth & Atomic Ledger Flow",
+        subtitle: "Zero-trust payment verification + double-entry style CreditLog updates",
+        notes: [
+          "HasValidWebhookSignature returns False immediately if PAYMENT_WEBHOOK_SECRET is empty (disables prototype mock webhook safely by default in production).",
+          "Signature covers '{transaction_id}:' + raw request.body so a captured signature for transaction #1 cannot replay against transaction #2.",
+          "CreditService.process_transaction locks both Transaction and User via select_for_update() inside @transaction.atomic."
+        ],
+        svg: `
+          <svg viewBox="0 0 1120 340" class="w-full min-w-[900px] h-auto select-none">
+            <defs>
+              <marker id="pm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-6)" /></marker>
+            </defs>
+            <rect x="24" y="34" width="235" height="118" rx="8" fill="var(--card)" stroke="var(--chart-6)" stroke-width="1.6"/>
+            <text x="38" y="58" font-size="13" font-weight="700" fill="var(--foreground)">1. Deposit Initiation</text>
+            <text x="38" y="80" font-size="12" fill="var(--muted-foreground)">POST /api/payments/deposit/</text>
+            <text x="38" y="100" font-size="12" fill="var(--muted-foreground)">Auth: JWT IsAuthenticated</text>
+            <text x="38" y="120" font-size="12" fill="var(--chart-6)">Creates Transaction (PENDING)</text>
+
+            <rect x="304" y="34" width="275" height="118" rx="8" fill="var(--card)" stroke="var(--error)" stroke-width="1.6"/>
+            <text x="318" y="58" font-size="13" font-weight="700" fill="var(--foreground)">2. HMAC Webhook Gate</text>
+            <text x="318" y="80" font-size="12" fill="var(--muted-foreground)">POST /webhook/mock/{id}/</text>
+            <text x="318" y="100" font-size="12" fill="var(--muted-foreground)">Checks PAYMENT_WEBHOOK_SECRET</text>
+            <text x="318" y="120" font-size="12" fill="var(--error)">hmac.compare_digest(sig, expected)</text>
+
+            <rect x="624" y="34" width="230" height="118" rx="8" fill="var(--card)" stroke="var(--chart-6)" stroke-width="1.6"/>
+            <text x="638" y="58" font-size="13" font-weight="700" fill="var(--foreground)">3. Atomic Lock &amp; Guard</text>
+            <text x="638" y="80" font-size="12" fill="var(--muted-foreground)">@transaction.atomic</text>
+            <text x="638" y="100" font-size="12" fill="var(--muted-foreground)">select_for_update() Txn &amp; User</text>
+            <text x="638" y="120" font-size="12" fill="var(--muted-foreground)">Validates PENDING &amp; amount &gt; 0</text>
+
+            <rect x="898" y="34" width="198" height="118" rx="8" fill="var(--card)" stroke="var(--success)" stroke-width="1.6"/>
+            <text x="912" y="58" font-size="13" font-weight="700" fill="var(--foreground)">4. Commit Ledger</text>
+            <text x="912" y="80" font-size="12" fill="var(--success)">wallet_balance += amount</text>
+            <text x="912" y="100" font-size="12" fill="var(--muted-foreground)">Txn status = 'SUCCESS'</text>
+            <text x="912" y="120" font-size="12" fill="var(--muted-foreground)">Appends CreditLog entry</text>
+
+            <path d="M 259 93 L 298 93" stroke="var(--chart-6)" stroke-width="2" marker-end="url(#pm-arr)"/>
+            <path d="M 579 93 L 618 93" stroke="var(--chart-6)" stroke-width="2" marker-end="url(#pm-arr)"/>
+            <path d="M 854 93 L 892 93" stroke="var(--chart-6)" stroke-width="2" marker-end="url(#pm-arr)"/>
+
+            <rect x="24" y="188" width="1072" height="128" rx="8" fill="var(--content)" stroke="var(--card-border)"/>
+            <text x="42" y="214" font-size="13" font-weight="700" fill="var(--foreground)">Billing Discrepancy Observation (Verified Directly in Current Code)</text>
+            <text x="42" y="238" font-size="12" fill="var(--muted-foreground)">• Consumer Debit (computing/views.py:82): $1.00 base or $1.05 (+5% when stream=True) with immediate CreditLog absent until completion.</text>
+            <text x="42" y="260" font-size="12" fill="var(--muted-foreground)">• Provider Settlement (computing/consumers.py:16 &amp; 558): PROVIDER_SHARE = Decimal("1.00"), plus Spent: -1.00 CreditLog created via get_or_create.</text>
+            <text x="42" y="282" font-size="12" fill="var(--warning)">• Analytics/UI Copy (computing/utils.py:70 &amp; Dashboard.tsx:1258): Per-model breakdown &amp; Wallet copy calculate/state $0.80 provider payout (pending unification).</text>
+          </svg>
+        `
+      }
+    };
+
+    // ==================== DATA: 28 VERIFIED DESIGN DECISIONS ====================
+    const DECISIONS = [
+      { cat: "Auth & Security", title: "Custom User inheriting AbstractUser", file: "backend/core/models.py", choice: "Extends AbstractUser directly with role and wallet_balance rather than a separate OneToOne Profile table.", rationale: "Eliminates joins on every authenticated API & WS balance check while retaining full Django Admin and allauth integration." },
+      { cat: "Auth & Security", title: "AgentToken SHA-256 Digest Only + CharField(64)", file: "backend/core/models.py", choice: "Raw gpc_ + 32-byte hex token returned once; DB persists SHA-256 digest in unique indexed CharField(max_length=64).", rationale: "High-entropy CSPRNG tokens require no slow bcrypt hashing (fast 15s WS re-validation) and prevent usable leaks on DB compromise." },
+      { cat: "Auth & Security", title: "staticmethod hash_token vs classmethod generate", file: "backend/core/models.py", choice: "hash_token is @staticmethod; generate/validate are @classmethod.", rationale: "Hashing is a pure string function independent of ORM state; factory/lookup methods require cls.objects." },
+      { cat: "Auth & Security", title: "Per-User Cap of 10 Active Agent Tokens", file: "backend/core/views.py", choice: "Raised cap from 5 to 10 active AgentTokens per user with soft revocation (is_active=False).", rationale: "Supports multi-GPU workstation setups while blocking token exhaustion attacks and keeping revocation audit timestamps." },
+      { cat: "Auth & Security", title: "Cross-Domain OAuth Hash Fragment Bridge", file: "backend/core/oauth_views.py", choice: "OAuthCompleteView executes on backend domain using SessionAuthentication, mints JWTs, redirects to SPA #access=...", rationale: "Bypassed browser third-party cookie blocking between vercel.app and onrender.com; URL fragment keeps tokens out of HTTP server logs." },
+      { cat: "Auth & Security", title: "Fail-Fast DJANGO_SECRET_KEY in Production", file: "backend/config/settings.py", choice: "Raises ValueError at boot if DJANGO_SECRET_KEY is missing when DJANGO_DEBUG != 'True'.", rationale: "Prevents silent deployment with insecure fallback key if environment variables are misconfigured on Render." },
+      { cat: "Auth & Security", title: "DJANGO_DEBUG vs DEBUG Runtime Switch", file: "backend/config/settings.py", choice: "Single settings.py controlled by DJANGO_DEBUG env var toggling cookies, DB SSL, and fallback secret key.", rationale: "Avoids maintaining drifting settings/dev.py vs settings/prod.py modules while keeping Render/Docker/CI explicit." },
+      { cat: "Auth & Security", title: "Reverse Proxy TLS Trust Headers", file: "backend/config/settings.py", choice: "Configured SECURE_PROXY_SSL_HEADER ('HTTP_X_FORWARDED_PROTO', 'https') + USE_X_FORWARDED_HOST=True.", rationale: "Render terminates TLS upstream; without this Django generates broken http:// OAuth redirect_uri callbacks." },
+      { cat: "Auth & Security", title: "CORS vs CSRF_TRUSTED_ORIGINS Separation", file: "backend/config/settings.py", choice: "CORS_ALLOWED_ORIGINS handles JS Bearer API calls; CSRF_TRUSTED_ORIGINS & SameSite handle /admin and allauth cookies.", rationale: "Session-backed HTML views require CSRF origin validation, while stateless REST JWT calls need CORS allowlisting." },
+      { cat: "Auth & Security", title: "Site ID=1 & Superuser Auto-Bootstrap", file: "backend/build.sh", choice: "Uses django.contrib.sites (SITE_ID=1); build.sh idempotently syncs Site domain to RENDER_EXTERNAL_HOSTNAME.", rationale: "Required by django-allauth SocialApp routing; avoids hardcoding domain manually in Django Admin after redeploys." },
+      { cat: "Computing & WS", title: "Daphne ASGI ProtocolTypeRouter", file: "backend/config/asgi.py", choice: "Single Daphne entrypoint routes HTTP to Django ASGI and WS to AuthMiddlewareStack(URLRouter).", rationale: "Serves REST, /admin, and WebSockets on one free-tier Render process instead of managing separate Gunicorn + Daphne dynos." },
+      { cat: "Computing & WS", title: "Separate Auth for Dashboard vs Agent WS", file: "backend/computing/consumers.py", choice: "DashboardConsumer uses ?token=<JWT>; GPUConsumer authenticates via in-band register frame with AgentToken.", rationale: "Allows unauthenticated landing page telemetry alongside private user streams, while agents use long-lived revocable keys." },
+      { cat: "Computing & WS", title: "15s Keep-Alive Token Re-Validation", file: "backend/computing/consumers.py", choice: "GPUConsumer._keep_alive() validates the gpc_ token every 15s, updates node heartbeat, and emits ping.", rationale: "Long-lived WebSockets normally survive credential changes; periodic DB re-check enforces prompt kick on token revoke." },
+      { cat: "Computing & WS", title: "45s Stale Node Auto-Expiration", file: "backend/computing/consumers.py", choice: "_cleanup_stale_nodes() marks is_active=False when last_heartbeat < now - 45s.", rationale: "Self-heals marketplace listings when an agent crashes or loses Wi-Fi abruptly without closing the WebSocket cleanly." },
+      { cat: "Computing & WS", title: "Triple Anti-Self-Serve Marketplace Enforcement", file: "backend/computing/views.py", choice: "Blocks owner == consumer in _select_target_node, GPUConsumer.job_dispatch, and _can_transition_job.", rationale: "Stops users from exploiting the platform to mine/wash credits by running jobs on their own attached hardware." },
+      { cat: "Computing & WS", title: "Node Hijack Lock & Stream Authorization", file: "backend/computing/consumers.py", choice: "_register_node locks via select_for_update(); _handle_job_stream verifies job ownership + assigned node.", rationale: "Prevents malicious nodes from impersonating an active node_id or injecting forged LLM output into another user's chat." },
+      { cat: "Computing & WS", title: "Direct WebSocket Dispatch + Eager Celery Fallback", file: "backend/computing/views.py", choice: "JobSubmissionView dispatches straight to channel group node_{id}; CELERY_TASK_ALWAYS_EAGER=True if no Redis broker.", rationale: "Removes mandatory Celery worker process from small/free deployments while keeping legacy matchmaking task functional." },
+      { cat: "Computing & WS", title: "Adaptive Redis vs InMemoryChannelLayer", file: "backend/config/settings.py", choice: "Switches to RedisChannelLayer when REDIS_URL is present; otherwise falls back to InMemoryChannelLayer.", rationale: "Enables zero-Redis single-instance production & local testing while staying horizontally scalable when Redis is attached." },
+      { cat: "Data & Payments", title: "Upfront Atomic Credit Deduction + Streaming Fee", file: "backend/computing/views.py", choice: "select_for_update() debits $1.00 ($1.05 for streaming) before dispatching; returns 402 Payment Required if short.", rationale: "Eliminates race-condition overdrafts from rapid parallel clicks while pricing higher WebSocket bandwidth usage." },
+      { cat: "Data & Payments", title: "Idempotent Job Completion & Atomic Settlement", file: "backend/computing/consumers.py", choice: "_complete_job locks Job & Provider row, checks _can_transition_job, pays once, records CreditLog.", rationale: "Prevents duplicate job_result WebSocket frames from double-crediting the provider." },
+      { cat: "Data & Payments", title: "HMAC-SHA256 Bound Payment Webhooks", file: "backend/payments/views.py", choice: "Verifies X-Webhook-Signature over '{transaction_id}:' + body with constant-time compare_digest; fails closed when secret empty.", rationale: "Stops forged deposit confirmations, signature replay across IDs, and leaves mock endpoint disabled unless configured." },
+      { cat: "Data & Payments", title: "Job.node SET_NULL vs User CASCADE", file: "backend/computing/models.py", choice: "User/ChatSession deletion cascades; Node deletion sets Job.node=NULL.", rationale: "Preserves consumer prompt/result history and financial audit logs even if a provider decommissions their GPU node." },
+      { cat: "Agent & Frontend", title: "Outbound aiohttp Agent Behind NAT", file: "agent/agent_ollama.py", choice: "CLI initiates WSS outbound to Render, buffers Ollama NDJSON on \\n boundaries, stores token at 0o600.", rationale: "Providers never configure port forwarding or SSL certificates; newline buffering prevents partial-chunk JSON parse errors." },
+      { cat: "Agent & Frontend", title: "Axios 401 Interceptor & StrictMode OAuth Guard", file: "frontend/src/context/AuthContext.tsx", choice: "Auto-logs out on any 401 HTTP status; useRef guard prevents React 19 StrictMode double-consuming OAuth hash.", rationale: "Keeps UI synced on token expiration without stale-session deadlocks." },
+      { cat: "Agent & Frontend", title: "WhiteNoise CompressedManifestStaticFilesStorage", file: "backend/config/settings.py", choice: "Django serves fingerprinted static assets for /admin and DRF browsable UI directly.", rationale: "Avoids configuring external CDNs for built-in backend admin UIs on Render." },
+      { cat: "Infra & CI/CD", title: "uv + Dual Lockfile (uv.lock + requirements.txt)", file: "backend/pyproject.toml", choice: "Local & CI use uv; build.sh / Dockerfile consume compiled requirements.txt.", rationale: "Combines uv's fast deterministic resolution locally with Render/Docker native pip builds." },
+      { cat: "Infra & CI/CD", title: "Gated CI/CD Blocking Auto-Deploys", file: ".github/workflows/deploy.yml", choice: "Disabled Git auto-deploys in vercel.json & render.yaml; deploy.yml fires only after Test & Quality passes on main.", rationale: "Guarantees broken migrations, low coverage (<70%), or Pylint/Radon/security failures never hit production." },
+      { cat: "Infra & CI/CD", title: "Scoped Static Analysis & Full-History Secret Scans", file: ".github/workflows/security-scan.yml", choice: "Bandit/Pylint/Radon exclude .venv/__pycache__/migrations; Gitleaks scans full history including workflow YAMLs.", rationale: "Prevents scanning thousands of third-party site-packages lines while catching accidental secrets anywhere in CI configs." }
+    ];
+
+    // ==================== RENDER FUNCTIONS ====================
+    function renderInspector(key) {
+      const d = MODULE_DETAILS[key];
+      const box = document.getElementById('topology-inspector');
+      box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background: ${d.color}"></span>
+            <h3 class="text-base font-bold text-[var(--foreground)]">${d.title}</h3>
+          </div>
+          <span class="text-xs px-2.5 py-0.5 rounded code-chip">${d.badge}</span>
+        </div>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">${d.summary}</p>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+          <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-3 space-y-2">
+            <div class="text-xs font-semibold uppercase tracking-wide text-[var(--foreground)]">Key Implementation Artifacts</div>
+            <ul class="space-y-1.5 text-xs text-[var(--muted-foreground)] list-disc pl-4">
+              ${d.components.map(c => `<li>${c}</li>`).join('')}
+            </ul>
+          </div>
+          <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-3 space-y-2">
+            <div class="text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">Design Choices &amp; Trade-Offs</div>
+            <ul class="space-y-1.5 text-xs text-[var(--foreground)] list-disc pl-4">
+              ${d.choices.map(c => `<li>${c}</li>`).join('')}
+            </ul>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFlow(key) {
+      const f = FLOW_DIAGRAMS[key];
+      const box = document.getElementById('flow-container');
+      box.innerHTML = `
+        <div>
+          <h2 class="text-base font-semibold text-[var(--foreground)]">${f.title}</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">${f.subtitle}</p>
+        </div>
+        <div class="w-full overflow-x-auto bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-2">
+          ${f.svg}
+        </div>
+        <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-3 space-y-1.5">
+          <div class="text-xs font-semibold text-[var(--primary)]">Protocol &amp; Concurrency Highlights</div>
+          <ul class="list-disc pl-4 space-y-1 text-xs text-[var(--muted-foreground)]">
+            ${f.notes.map(n => `<li>${n}</li>`).join('')}
+          </ul>
+        </div>
+      `;
+    }
+
+    function renderDecisions(filterCat = 'all', query = '') {
+      const q = query.trim().toLowerCase();
+      const filtered = DECISIONS.filter(d => {
+        const matchCat = filterCat === 'all' || d.cat === filterCat;
+        const matchQ = !q || (d.title + d.file + d.choice + d.rationale + d.cat).toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+      const grid = document.getElementById('decisions-grid');
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-[var(--muted-foreground)]">No design decisions match "${query}".</div>`;
+        return;
+      }
+      grid.innerHTML = filtered.map(d => `
+        <article class="bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-3.5 space-y-2 flex flex-col justify-between">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-semibold px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">${d.cat}</span>
+              <span class="text-xs code-chip px-2 py-0.5 rounded truncate max-w-full">${d.file}</span>
+            </div>
+            <h3 class="text-sm font-bold text-[var(--foreground)]">${d.title}</h3>
+            <p class="text-xs text-[var(--foreground)]"><span class="font-semibold text-[var(--primary)]">Decision:</span> ${d.choice}</p>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] border-t border-[var(--card-border)] pt-2"><span class="font-semibold text-[var(--foreground)]">Why:</span> ${d.rationale}</p>
+        </article>
+      `).join('');
+    }
+
+    // ==================== EVENT WIRING ====================
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('[data-tab]').forEach(b => b.dataset.active = String(b === btn));
+        ['topology', 'schema', 'flows', 'decisions'].forEach(t => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        });
+      });
+    });
+
+    document.querySelectorAll('#topology-svg .svg-node').forEach(node => {
+      node.addEventListener('click', () => {
+        document.querySelectorAll('#topology-svg .svg-node').forEach(n => n.classList.remove('active'));
+        node.classList.add('active');
+        renderInspector(node.dataset.module);
+      });
+    });
+
+    document.querySelectorAll('[data-flow]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-flow]').forEach(b => b.dataset.active = String(b === btn));
+        renderFlow(btn.dataset.flow);
+      });
+    });
+
+    let currentCat = 'all';
+    document.querySelectorAll('.dec-filter').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentCat = btn.dataset.cat;
+        document.querySelectorAll('.dec-filter').forEach(b => {
+          const active = b === btn;
+          b.dataset.active = String(active);
+          b.style.background = active ? 'var(--primary)' : 'var(--content)';
+          b.style.color = active ? 'var(--primary-foreground)' : 'var(--foreground)';
+        });
+        renderDecisions(currentCat, document.getElementById('dec-search').value);
+      });
+    });
+    document.getElementById('dec-search').addEventListener('input', (e) => {
+      renderDecisions(currentCat, e.target.value);
+    });
+
+    // Initial render
+    renderInspector('frontend');
+    renderFlow('inference');
+    renderDecisions();
+    document.querySelector('.dec-filter[data-cat="all"]').click();
+  </script>
+</body>
+</html>

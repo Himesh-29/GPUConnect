@@ -15,7 +15,7 @@ const mockWS = {
   send: vi.fn(),
   readyState: 1,
 }
-vi.stubGlobal('WebSocket', vi.fn(() => mockWS))
+vi.stubGlobal('WebSocket', vi.fn(function () { return mockWS }))
 
 const TestComponent = () => {
   const { user, token, login, logout, isAuthenticated, loading } = useAuth()

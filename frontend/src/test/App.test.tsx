@@ -15,7 +15,7 @@ const mockWS = {
   send: vi.fn(),
   readyState: 1,
 }
-const MockWS = vi.fn(() => mockWS) as any
+const MockWS = vi.fn(function () { return mockWS }) as any
 MockWS.OPEN = 1
 MockWS.CLOSED = 3
 MockWS.CONNECTING = 0

@@ -8,7 +8,7 @@ import axios from 'axios'
 vi.mock('axios')
 
 let mockWS: any
-const MockWebSocket = vi.fn(() => {
+const MockWebSocket = vi.fn(function () {
   mockWS = {
     onopen: null as any,
     onmessage: null as any,

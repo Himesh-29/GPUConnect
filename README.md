@@ -17,6 +17,10 @@
 * **Credit Ledger & Analytics:** Tracks consumer deductions and provider payouts with daily earnings charts, job history, and per-model breakdowns.
 * **Cross-Platform Provider Agent:** Ships as a standalone `.exe` on Windows and automated service installers (`systemd` / `launchd`) on Linux and macOS.
 
+## Architecture & Low-Level Design
+
+For an interactive blueprint covering the system topology, database ER schema, WebSocket/OAuth/payment sequence diagrams, state machines, and architectural trade-offs, open [gpu_connect_lld.html](gpu_connect_lld.html) in a browser.
+
 ## Tech Stack
 
 ### Backend
@@ -74,7 +78,7 @@ For fast daily development, use `uv sync` and `npm install` (runs with SQLite an
 
 ### Prerequisites
 * Python 3.12+
-* Node.js 20+
+* Node.js 22.22+ (Node 24 LTS recommended)
 * `uv`
 
 ### 1. Clone the Repository
