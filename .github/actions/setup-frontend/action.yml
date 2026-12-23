@@ -1,5 +1,5 @@
 name: Setup Frontend
-description: Set up Node.js 20 and optionally install frontend dependencies with npm ci
+description: Set up Node.js 24 and optionally install frontend dependencies with npm ci
 
 inputs:
   install-deps:
@@ -13,7 +13,7 @@ runs:
     - name: Set up Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '20'
+        node-version: '24'
 
     - name: Install dependencies
       if: ${{ inputs.install-deps == 'true' }}
