@@ -1,6 +1,6 @@
 # GPU Connect Releases
 
-## [v1.0.11](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.0.11) — Security Patch & Platform Updates Latest
+## [v1.2.0](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.2.0) — Security Patch & Platform Updates Latest
 
 **Release Date**: December 23, 2026
 
