@@ -32,21 +32,22 @@
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
-    "@vitest/coverage-v8": "^1.6.1",
-    "@vitest/ui": "^1.0.4",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@vitest/ui": "^5.1.2",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
-    "jsdom": "^23.0.1",
+    "jsdom": "^31.3.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
     "vite": "^7.2.4",
-    "vitest": "^1.0.4"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "follow-redirects": "^1.16.3",
     "axios": "^1.22.0",
-    "react-router": "^8.5.4"
+    "react-router": "^8.5.4",
+    "es-toolkit": "^1.54.0"
   }
 }

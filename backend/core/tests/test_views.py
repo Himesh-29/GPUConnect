@@ -104,16 +104,17 @@ class AgentTokenGenerateViewTests(TestCase):
         )
         self.assertIn('token', response.data)
 
-    def test_max_5_active_tokens(self):
-        """User cannot have more than 5 active tokens."""
-        for i in range(5):
-            self.client.post(
+    def test_max_10_active_tokens(self):
+        """User cannot have more than 10 active tokens."""
+        for i in range(10):
+            resp = self.client.post(
                 '/api/core/agent-token/generate/',
                 {'label': f'Token {i}'},
             )
+            self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         response = self.client.post(
             '/api/core/agent-token/generate/',
-            {'label': 'Token 6'},
+            {'label': 'Token 11'},
         )
         self.assertEqual(
             response.status_code, status.HTTP_400_BAD_REQUEST,

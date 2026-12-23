@@ -1,6 +1,38 @@
 # GPU Connect Releases
 
-## [v1.0.10](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.0.10) — Security Patch & Agent Rebuild Latest
+## [v1.2.0](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.2.0) — Security Patch & Platform Updates Latest
+
+**Release Date**: December 23, 2026
+
+### Security
+This release resolves all frontend dependency vulnerabilities identified by `npm audit` and Trivy, hardens CI secret scanning, and tightens production configuration defaults.
+
+**Frontend (`package.json`, `package-lock.json`)**
+- Upgraded `es-toolkit` (`1.44.0` → `1.54.0`, pinned in `overrides` to `^1.54.0`) to resolve a high-severity template code injection vulnerability (`GHSA-mc5p-3gj7-h877`) in production dependencies.
+- Upgraded `semver` (`6.3.1` → `6.3.2` and `7.7.4` → `7.8.6`) to resolve moderate-severity ReDoS vulnerabilities (`GHSA-rfgr-cjwv-66j6`).
+- Upgraded `vitest`, `@vitest/coverage-v8`, and `@vitest/ui` (`^1.0.4`/`^1.6.1` → `^5.1.2`) along with `jsdom` (`^23.0.1` → `^31.3.0`) to remediate critical `tinypool` RCE (`GHSA-5gmw-xhrv-c9v3`, `GHSA-85c8-ppgw-ccpr`), high-severity `parse5` DoS (`GHSA-wp8c-jm64-5g84`), and moderate `esbuild` (`GHSA-67mh-4wv8-2f99`) vulnerabilities in test dependencies, achieving **0 vulnerabilities** in both `npm audit --omit=dev` and full `npm audit`.
+- Updated WebSocket constructor mocks across frontend test suites (`AuthContext.test.tsx`, `Dashboard.test.tsx`, `App.test.tsx`, `JobSubmitter.test.tsx`, `DashboardContext.test.tsx`) for Vitest 5 compatibility.
+
+**CI & Security Scanning (`.gitleaks.toml`, `.github/workflows/security-scan.yml`, `SECURITY.md`, `backend/pyproject.toml`)**
+- Removed `.github/workflows/` from `.gitleaks.toml` path allowlist so workflow YAML files are scanned for accidental secrets.
+- Configured explicit exclusions (`.venv`, `__pycache__`, `.pytest_cache`, `staticfiles`, `htmlcov`) for Bandit and Pylint in `backend/pyproject.toml`.
+- Updated `SECURITY.md` vulnerability reporting instructions for solo maintainer triage via pull requests or direct contact.
+
+### Platform & Feature Updates
+
+**Backend & Configuration**
+- Increased active `AgentToken` cap per user from `5` to `10` in `backend/core/views.py` and updated `test_max_10_active_tokens` in `backend/core/tests/test_views.py`.
+- Enforced fail-fast `DJANGO_SECRET_KEY` validation when `DJANGO_DEBUG` is not `"True"`, cleaned allowed hosts defaults, added Celery configuration (`backend/config/celery.py`) with `CELERY_TASK_ALWAYS_EAGER` fallback, and removed unused `gunicorn`, `aiohttp`, and `websockets` from backend dependencies (`pyproject.toml`, `uv.lock`, `requirements.txt`).
+- Removed custom `sites` migration overrides in favor of built-in migrations, updated `backend/build.sh` for idempotent superuser creation, updated `backend/Dockerfile` (`python:3.12-slim`), added `.dockerignore` files, and standardized `DJANGO_DEBUG=True` and Vite `0.0.0.0:5173` bindings in `docker-compose.yml`.
+
+**CI/CD & Documentation**
+- Upgraded Node.js runtime in `.github/actions/setup-frontend/action.yml` from `20` to `24` to support `react-router@8.5.4`, `vitest@5.1.2`, and `jsdom@31.3.0`.
+- Extracted shared `.github/actions/setup-backend` and `.github/actions/setup-frontend` composite actions, gated deployment cleanly on `Test & Code Quality` (`backend-tests`, `frontend-tests`, `code-quality`), simplified secret validation checks in `deploy.yml`, and removed emojis from documentation and workflows.
+- Added interactive Low-Level Design diagram ([gpu_connect_lld.html](gpu_connect_lld.html)), OS installation walkthrough GIFs (`docs/`), cross-platform `Makefile` support, and updated `README.md` (`Architecture & Low-Level Design`, Docker dev workflow, and CI/security documentation).
+
+---
+
+## [v1.0.10](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.0.10) — Security Patch & Agent Rebuild
 
 **Release Date**: December 12, 2026
 
