@@ -38,7 +38,8 @@ class TestJobSubmissionAPI:
         """POST with a valid prompt returns 201."""
         resp = self.client.post(
             reverse('submit-job'),
-            {"prompt": "Hello world"}, format='json',
+            {"prompt": "Hello world", "model": "llama3.2:latest", "stream": False},
+            format='json',
         )
         assert resp.status_code == 201
         assert resp.data['status'] == 'submitted'
@@ -48,7 +49,8 @@ class TestJobSubmissionAPI:
         """Submitted job is persisted with correct fields and assigned node."""
         self.client.post(
             reverse('submit-job'),
-            {"prompt": "Test", "model": "gemma3:270m"}, format='json',
+            {"prompt": "Test", "model": "gemma3:270m", "stream": False},
+            format='json',
         )
         job = Job.objects.first()
         assert job is not None
@@ -71,32 +73,56 @@ class TestJobSubmissionAPI:
         )
         self.client.post(
             reverse('submit-job'),
-            {"prompt": "Test", "model": "llama3.2:latest"}, format='json',
+            {"prompt": "Test", "model": "llama3.2:latest", "stream": False},
+            format='json',
         )
         job = Job.objects.first()
         assert job.node == matching_node
 
     def test_cost_saved_on_job(self):  # pylint: disable=missing-function-docstring
-        self.client.post(reverse('submit-job'), {"prompt": "X"}, format='json')
+        self.client.post(
+            reverse('submit-job'),
+            {"prompt": "X", "model": "llama3.2:latest", "stream": False},
+            format='json',
+        )
         job = Job.objects.first()
         assert job.cost == Decimal('1.00')
 
     def test_credit_deducted_on_submit(self):  # pylint: disable=missing-function-docstring
-        self.client.post(reverse('submit-job'), {"prompt": "X"}, format='json')
+        self.client.post(
+            reverse('submit-job'),
+            {"prompt": "X", "model": "llama3.2:latest", "stream": False},
+            format='json',
+        )
         self.consumer.refresh_from_db()
         assert self.consumer.wallet_balance == Decimal('9.00')
 
     def test_multiple_jobs_deduct_correctly(self):  # pylint: disable=missing-function-docstring
         for i in range(3):
-            self.client.post(reverse('submit-job'), {"prompt": f"Job {i}"}, format='json')
+            self.client.post(
+                reverse('submit-job'),
+                {"prompt": f"Job {i}", "model": "llama3.2:latest", "stream": False},
+                format='json',
+            )
         self.consumer.refresh_from_db()
         assert self.consumer.wallet_balance == Decimal('7.00')
         assert Job.objects.filter(user=self.consumer).count() == 3
 
-    def test_default_model_is_llama(self):  # pylint: disable=missing-function-docstring
-        self.client.post(reverse('submit-job'), {"prompt": "Hello"}, format='json')
-        job = Job.objects.first()
-        assert job.input_data['model'] == 'llama3.2:latest'
+    def test_missing_model_returns_400(self):  # pylint: disable=missing-function-docstring
+        resp = self.client.post(
+            reverse('submit-job'),
+            {"prompt": "Hello", "stream": False},
+            format='json',
+        )
+        assert resp.status_code == 400
+
+    def test_missing_stream_returns_400(self):  # pylint: disable=missing-function-docstring
+        resp = self.client.post(
+            reverse('submit-job'),
+            {"prompt": "Hello", "model": "llama3.2:latest"},
+            format='json',
+        )
+        assert resp.status_code == 400
 
     # --- Validation ---
     def test_missing_prompt_returns_400(self):  # pylint: disable=missing-function-docstring
@@ -115,45 +141,77 @@ class TestJobSubmissionAPI:
     def test_insufficient_funds_returns_402(self):  # pylint: disable=missing-function-docstring
         self.consumer.wallet_balance = Decimal('0.50')
         self.consumer.save()
-        resp = self.client.post(reverse('submit-job'), {"prompt": "Test"}, format='json')
+        resp = self.client.post(
+            reverse('submit-job'),
+            {"prompt": "Test", "model": "llama3.2:latest", "stream": False},
+            format='json',
+        )
         assert resp.status_code == 402
 
     def test_zero_balance_returns_402(self):  # pylint: disable=missing-function-docstring
         self.consumer.wallet_balance = Decimal('0.00')
         self.consumer.save()
-        resp = self.client.post(reverse('submit-job'), {"prompt": "Test"}, format='json')
+        resp = self.client.post(
+            reverse('submit-job'),
+            {"prompt": "Test", "model": "llama3.2:latest", "stream": False},
+            format='json',
+        )
         assert resp.status_code == 402
 
     def test_no_deduction_on_insufficient_funds(self):  # pylint: disable=missing-function-docstring
         self.consumer.wallet_balance = Decimal('0.50')
         self.consumer.save()
-        self.client.post(reverse('submit-job'), {"prompt": "Test"}, format='json')
+        self.client.post(
+            reverse('submit-job'),
+            {"prompt": "Test", "model": "llama3.2:latest", "stream": False},
+            format='json',
+        )
         self.consumer.refresh_from_db()
         assert self.consumer.wallet_balance == Decimal('0.50')
 
     # --- Auth ---
     def test_unauthenticated_returns_401(self):  # pylint: disable=missing-function-docstring
         client = APIClient()  # No auth
-        resp = client.post(reverse('submit-job'), {"prompt": "Hello"}, format='json')
+        resp = client.post(
+            reverse('submit-job'),
+            {"prompt": "Hello", "model": "llama3.2:latest", "stream": False},
+            format='json',
+        )
         assert resp.status_code == 401
 
     # --- Job List ---
     def test_job_list_returns_user_jobs(self):  # pylint: disable=missing-function-docstring
-        self.client.post(reverse('submit-job'), {"prompt": "A"}, format='json')
-        self.client.post(reverse('submit-job'), {"prompt": "B"}, format='json')
+        self.client.post(
+            reverse('submit-job'),
+            {"prompt": "A", "model": "llama3.2:latest", "stream": False},
+            format='json',
+        )
+        self.client.post(
+            reverse('submit-job'),
+            {"prompt": "B", "model": "llama3.2:latest", "stream": False},
+            format='json',
+        )
         resp = self.client.get(reverse('job-list'))
         assert resp.status_code == 200
         assert len(resp.data) == 2
 
     def test_job_list_excludes_other_users(self):  # pylint: disable=missing-function-docstring
-        self.client.post(reverse('submit-job'), {"prompt": "Mine"}, format='json')
+        self.client.post(
+            reverse('submit-job'),
+            {"prompt": "Mine", "model": "llama3.2:latest", "stream": False},
+            format='json',
+        )
         # Switch to another user
         other = User.objects.create_user(
             username='other', password='OtherPass1!',
             wallet_balance=Decimal('10.00'),
         )
         self.client.force_authenticate(user=other)
-        self.client.post(reverse('submit-job'), {"prompt": "Theirs"}, format='json')
+        self.client.post(
+            reverse('submit-job'),
+            {"prompt": "Theirs", "model": "llama3.2:latest", "stream": False},
+            format='json',
+        )
         # Check other user sees only their job
         resp = self.client.get(reverse('job-list'))
         assert len(resp.data) == 1
@@ -183,7 +241,8 @@ class TestStreamingPricing:
         """Non-streaming jobs deduct exactly $1.00."""
         self.client.post(
             reverse('submit-job'),
-            {"prompt": "Hello", "stream": False}, format='json',
+            {"prompt": "Hello", "model": "llama3.2:latest", "stream": False},
+            format='json',
         )
         self.consumer.refresh_from_db()
         assert self.consumer.wallet_balance == Decimal('9.00')
@@ -193,7 +252,8 @@ class TestStreamingPricing:
         """Streaming jobs deduct $1.05 (base + surcharge)."""
         self.client.post(
             reverse('submit-job'),
-            {"prompt": "Hello", "stream": True}, format='json',
+            {"prompt": "Hello", "model": "llama3.2:latest", "stream": True},
+            format='json',
         )
         self.consumer.refresh_from_db()
         assert self.consumer.wallet_balance == Decimal('8.95')
@@ -203,7 +263,8 @@ class TestStreamingPricing:
         """stream='true' (string) is coerced to True and applies streaming surcharge."""
         self.client.post(
             reverse('submit-job'),
-            {"prompt": "Hello", "stream": "true"}, format='json',
+            {"prompt": "Hello", "model": "llama3.2:latest", "stream": "true"},
+            format='json',
         )
         self.consumer.refresh_from_db()
         assert self.consumer.wallet_balance == Decimal('8.95')
@@ -212,7 +273,8 @@ class TestStreamingPricing:
         """stream='false' (string) is coerced to False and uses base cost."""
         self.client.post(
             reverse('submit-job'),
-            {"prompt": "Hello", "stream": "false"}, format='json',
+            {"prompt": "Hello", "model": "llama3.2:latest", "stream": "false"},
+            format='json',
         )
         self.consumer.refresh_from_db()
         assert self.consumer.wallet_balance == Decimal('9.00')
@@ -223,7 +285,8 @@ class TestStreamingPricing:
         self.consumer.save()
         resp = self.client.post(
             reverse('submit-job'),
-            {"prompt": "Hello", "stream": True}, format='json',
+            {"prompt": "Hello", "model": "llama3.2:latest", "stream": True},
+            format='json',
         )
         assert resp.status_code == 402
         self.consumer.refresh_from_db()
@@ -233,7 +296,7 @@ class TestStreamingPricing:
         """Wallet is not charged when chat_session_id does not exist."""
         resp = self.client.post(
             reverse('submit-job'),
-            {"prompt": "Hello", "chat_session_id": 999999},
+            {"prompt": "Hello", "model": "llama3.2:latest", "stream": False, "chat_session_id": 999999},
             format='json',
         )
         assert resp.status_code == 404

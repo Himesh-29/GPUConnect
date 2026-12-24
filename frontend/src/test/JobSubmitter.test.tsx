@@ -111,7 +111,7 @@ describe('JobSubmitter Component', () => {
     await waitFor(() => {
       expect(vi.mocked(axios.post)).toHaveBeenCalledWith(
         expect.stringContaining('/api/computing/submit-job/'),
-        { prompt: 'Hello GPU', model: 'llama3.2:latest' },
+        { prompt: 'Hello GPU', model: 'llama3.2:latest', stream: false },
         { headers: { Authorization: 'Bearer test-token' } }
       )
       expect(screen.getByText(/Job #42 submitted/i)).toBeInTheDocument()
