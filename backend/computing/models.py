@@ -48,8 +48,8 @@ class Job(models.Model):
         Node, related_name='jobs',
         on_delete=models.SET_NULL, null=True, blank=True,
     )
-    task_type = models.CharField(max_length=50)
-    input_data = models.JSONField()
+    task_type = models.CharField(max_length=50)  # e.g., "inference"
+    input_data = models.JSONField()  # e.g., {"prompt": "...", "model": "llama3.2:latest", "stream": True}
     status = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default='PENDING',
     )
