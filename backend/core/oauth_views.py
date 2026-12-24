@@ -3,8 +3,8 @@ OAuth Views
 
 Two views handle the OAuth flow:
 
-1. OAuthCompleteView (LOGIN_REDIRECT_URL = /api/auth/oauth/complete/)
-   - Called by django-allauth after OAuth dance completes
+1. OAuthCompleteView (LOGIN_REDIRECT_URL = /api/auth/oauth/callback/complete/)
+   - Called by django-allauth after OAuth completes
    - The browser is still on the backend domain, so the session cookie works
    - Generates JWT tokens and redirects to the frontend with tokens in URL hash
    - This avoids all cross-site cookie issues
@@ -16,8 +16,8 @@ Two views handle the OAuth flow:
 Flow:
   1. User clicks "Sign in with Google" on React frontend
   2. React redirects to /accounts/google/login/
-  3. allauth handles OAuth dance → user logs in to Django session
-  4. allauth redirects to LOGIN_REDIRECT_URL → /api/auth/oauth/complete/
+  3. allauth handles OAuth → user logs in to Django session
+  4. allauth redirects to LOGIN_REDIRECT_URL → /api/auth/oauth/callback/complete/
   5. OAuthCompleteView generates JWT tokens
   6. Redirects to frontend: /oauth/callback#access=xxx&refresh=xxx&user=xxx
   7. React reads tokens from URL hash, stores them, done!
