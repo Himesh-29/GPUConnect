@@ -41,7 +41,7 @@ def find_node_for_job(job_id):
                     }
                 }
             )
-            return f"Assigned Job {job.id} to Node {node.id}"
+            return f"Assigned Job {job.id} to Node {node.node_id}"
 
         return "No nodes available"
 
