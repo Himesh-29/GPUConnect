@@ -761,7 +761,9 @@ const PlaygroundDashboard = ({ token }: { token: string | null }) => {
       })));
       setPrompt('');
     } catch (err: any) {
-      alert(`Error submitting job: ${err.response?.data?.error || err.message}`);
+      const data = err.response?.data;
+      const detail = data?.error || (data && typeof data === 'object' ? Object.values(data).flat().join(', ') : null);
+      alert(`Error submitting job: ${detail || err.message}`);
     }
     setSubmitting(false);
   };
