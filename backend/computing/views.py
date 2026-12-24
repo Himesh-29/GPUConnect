@@ -15,6 +15,7 @@ from .models import Job, Node, ChatSession
 from .serializers import (
     ChatSessionRenameSerializer,
     ChatSessionSerializer,
+    JobReadSerializer,
     JobSubmitSerializer,
     ProviderStatsQuerySerializer,
 )
@@ -79,18 +80,18 @@ class JobSubmissionView(SerializerValidationMixin, views.APIView):
         # Check Balance (1.00 base + 0.05 surcharge for streaming)
         job_cost = Decimal('1.05') if stream else Decimal('1.00')
         with transaction.atomic():
-            locked_user = User.objects.select_for_update().get(id=user.id)
-            if locked_user.wallet_balance < job_cost:
+            cur_user = User.objects.select_for_update().get(id=user.id)
+            if cur_user.wallet_balance < job_cost:
                 return Response(
                     {"error": "Insufficient funds"},
                     status=status.HTTP_402_PAYMENT_REQUIRED,
                 )
 
-            locked_user.wallet_balance -= job_cost
-            locked_user.save(update_fields=['wallet_balance'])
+            cur_user.wallet_balance -= job_cost
+            cur_user.save(update_fields=['wallet_balance'])
 
             job = Job.objects.create(
-                user=locked_user,
+                user=cur_user,
                 node=selected_node,
                 session=session,
                 task_type="inference",
@@ -99,28 +100,28 @@ class JobSubmissionView(SerializerValidationMixin, views.APIView):
                 cost=job_cost,
             )
 
-        # If session name is default, we can optionally auto-update it here
-        if session and session.name == 'New Chat':
-            session.name = prompt[:30] + ('...' if len(prompt) > 30 else '')
-            session.save()
+            # If session name is default, we can optionally auto-update it here
+            if session and session.name == 'New Chat':
+                session.name = prompt[:30] + ('...' if len(prompt) > 30 else '')
+                session.save()
 
-        # Dispatch directly to the assigned GPU provider node
-        channel_layer = get_channel_layer()
-        async_to_sync(channel_layer.group_send)(
-            f"node_{selected_node.node_id}",
-            {
-                "type": "job_dispatch",
-                "job_data": {
-                    "task_id": job.id,
-                    "owner_id": user.id,
-                    "model": model,
-                    "prompt": prompt,
-                    "stream": stream
+            # Dispatch directly to the assigned GPU provider node
+            channel_layer = get_channel_layer()
+            async_to_sync(channel_layer.group_send)(
+                f"node_{selected_node.node_id}",
+                {
+                    "type": "job_dispatch",
+                    "job_data": {
+                        "task_id": job.id,
+                        "owner_id": user.id,
+                        "model": model,
+                        "prompt": prompt,
+                        "stream": stream
+                    }
                 }
-            }
-        )
+            )
 
-        return Response({"status": "submitted", "job_id": job.id}, status=status.HTTP_201_CREATED)
+            return Response({"status": "submitted", "job_id": job.id}, status=status.HTTP_201_CREATED)
 
 
 class JobDetailView(views.APIView):
@@ -133,17 +134,7 @@ class JobDetailView(views.APIView):
         if job.user != request.user:
             return Response({"error": "Unauthorized"}, status=status.HTTP_403_FORBIDDEN)
 
-        return Response({
-            "id": job.id,
-            "chat_session_id": str(job.session_id) if job.session_id is not None else None,
-            "status": job.status,
-            "result": job.result,
-            "prompt": job.input_data.get("prompt"),
-            "model": job.input_data.get("model"),
-            "cost": str(job.cost) if job.cost else None,
-            "created_at": job.created_at,
-            "completed_at": job.completed_at,
-        })
+        return Response(JobReadSerializer(job).data)
 
 
 class JobListView(views.APIView):
@@ -153,18 +144,7 @@ class JobListView(views.APIView):
     def get(self, request):
         """Return all jobs belonging to the authenticated user."""
         jobs = Job.objects.filter(user=request.user).order_by('-created_at')
-        data = [{
-            "id": j.id,
-            "chat_session_id": str(j.session_id) if j.session_id is not None else None,
-            "status": j.status,
-            "prompt": j.input_data.get("prompt", "")[:80],
-            "model": j.input_data.get("model", ""),
-            "cost": str(j.cost) if j.cost else None,
-            "result": j.result,
-            "created_at": j.created_at,
-            "completed_at": j.completed_at,
-        } for j in jobs]
-        return Response(data)
+        return Response(JobReadSerializer(jobs, many=True).data)
 
 
 class AvailableModelsView(views.APIView):
