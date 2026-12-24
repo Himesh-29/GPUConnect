@@ -6,7 +6,7 @@ from django.db import models
 class Node(models.Model):
     """A registered GPU node that can serve inference jobs."""
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    node_id = models.CharField(max_length=100, unique=True)
+    node_id = models.CharField(max_length=100, primary_key=True)
     name = models.CharField(max_length=100)
     gpu_info = models.JSONField(default=dict)
     is_active = models.BooleanField(default=False)
@@ -48,8 +48,8 @@ class Job(models.Model):
         Node, related_name='jobs',
         on_delete=models.SET_NULL, null=True, blank=True,
     )
-    task_type = models.CharField(max_length=50)
-    input_data = models.JSONField()
+    task_type = models.CharField(max_length=50)  # e.g., "inference"
+    input_data = models.JSONField()  # e.g., {"prompt": "...", "model": "llama3.2:latest", "stream": True}
     status = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default='PENDING',
     )
