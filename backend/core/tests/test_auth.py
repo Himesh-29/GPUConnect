@@ -13,6 +13,32 @@ from core.models import User
 
 
 @pytest.mark.django_db
+class TestDisabledPasswordAuth:
+    """Verify username/password registration and login return 503 while OAuth-only."""
+
+    def setup_method(self):
+        self.client = APIClient()
+
+    def test_register_returns_503(self):
+        resp = self.client.post(reverse('register'), {
+            'username': 'newuser',
+            'email': 'new@test.com',
+            'password': 'X*92kjLmn!q',
+        }, format='json')
+        assert resp.status_code == 503
+        assert 'Google or GitHub' in resp.data['error']
+
+    def test_login_returns_503(self):
+        resp = self.client.post(reverse('token_obtain_pair'), {
+            'username': 'alice',
+            'password': 'X*92kjLmn!q',
+        }, format='json')
+        assert resp.status_code == 503
+        assert 'Google or GitHub' in resp.data['error']
+
+
+@pytest.mark.skip(reason="Username/password auth temporarily disabled in favor of OAuth")
+@pytest.mark.django_db
 class TestRegistration:
     """Tests for POST /api/core/register/"""
 
@@ -100,6 +126,7 @@ class TestRegistration:
         assert resp.status_code == 400
 
 
+@pytest.mark.skip(reason="Username/password auth temporarily disabled in favor of OAuth")
 @pytest.mark.django_db
 class TestLogin:
     """Tests for POST /api/core/token/"""

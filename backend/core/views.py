@@ -20,6 +20,35 @@ class RegisterView(generics.CreateAPIView):
     permission_classes = (permissions.AllowAny,)
     serializer_class = RegisterSerializer
 
+    def post(self, request, *args, **kwargs):
+        """Temporarily disable username/password registration."""
+        return Response(
+            {
+                "error": (
+                    "Username/password registration is temporarily disabled. "
+                    "Please sign up with Google or GitHub."
+                )
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+
+class DisabledTokenObtainPairView(views.APIView):
+    """Temporarily disable username/password JWT login in favor of OAuth."""
+    permission_classes = (permissions.AllowAny,)
+
+    def post(self, _request):
+        """Temporarily disable username/password login."""
+        return Response(
+            {
+                "error": (
+                    "Username/password login is temporarily disabled. "
+                    "Please sign in with Google or GitHub."
+                )
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
 class UserProfileView(generics.RetrieveUpdateAPIView):
     """Retrieve or update the authenticated user's profile."""
     queryset = User.objects.all()
