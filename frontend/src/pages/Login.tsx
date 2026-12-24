@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import './Auth.css';
@@ -30,9 +30,23 @@ const handleOAuth = (provider: string) => {
 export const Login: React.FC = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [error, setError] = useState(() =>
+    searchParams.get('error') === 'oauth_failed'
+      ? 'OAuth sign-in failed or was cancelled. Please try again.'
+      : ''
+  );
   const navigate = useNavigate();
   const { login } = useAuth();
+
+  useEffect(() => {
+    if (searchParams.get('error') === 'oauth_failed') {
+      setError('OAuth sign-in failed or was cancelled. Please try again.');
+      const next = new URLSearchParams(searchParams);
+      next.delete('error');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
