@@ -230,10 +230,10 @@ class TestStreamingPricing:
         assert self.consumer.wallet_balance == Decimal('1.04')
 
     def test_invalid_session_no_deduction(self):
-        """Wallet is not charged when session_id does not exist."""
+        """Wallet is not charged when chat_session_id does not exist."""
         resp = self.client.post(
             reverse('submit-job'),
-            {"prompt": "Hello", "session_id": 999999},
+            {"prompt": "Hello", "chat_session_id": 999999},
             format='json',
         )
         assert resp.status_code == 404
@@ -305,7 +305,7 @@ class TestSessionAPI:
         from computing.models import ChatSession
         session = ChatSession.objects.create(user=self.user, name='Old Name')
         resp = self.client.patch(
-            reverse('session-detail', kwargs={'session_id': str(session.id)}),
+            reverse('session-detail', kwargs={'chat_session_id': str(session.id)}),
             {'name': 'New Name'}, format='json',
         )
         assert resp.status_code == 200
@@ -317,7 +317,7 @@ class TestSessionAPI:
         from computing.models import ChatSession
         other_session = ChatSession.objects.create(user=self.other, name='Theirs')
         resp = self.client.patch(
-            reverse('session-detail', kwargs={'session_id': str(other_session.id)}),
+            reverse('session-detail', kwargs={'chat_session_id': str(other_session.id)}),
             {'name': 'Hacked'}, format='json',
         )
         assert resp.status_code == 404
@@ -327,7 +327,7 @@ class TestSessionAPI:
         from computing.models import ChatSession
         session = ChatSession.objects.create(user=self.user, name='Mine')
         resp = self.client.patch(
-            reverse('session-detail', kwargs={'session_id': str(session.id)}),
+            reverse('session-detail', kwargs={'chat_session_id': str(session.id)}),
             {}, format='json',
         )
         assert resp.status_code == 400
@@ -338,7 +338,7 @@ class TestSessionAPI:
         from computing.models import ChatSession
         session = ChatSession.objects.create(user=self.user, name='To Delete')
         resp = self.client.delete(
-            reverse('session-detail', kwargs={'session_id': str(session.id)}),
+            reverse('session-detail', kwargs={'chat_session_id': str(session.id)}),
         )
         assert resp.status_code == 204
         assert not ChatSession.objects.filter(id=session.id).exists()
@@ -348,7 +348,7 @@ class TestSessionAPI:
         from computing.models import ChatSession
         other_session = ChatSession.objects.create(user=self.other, name='Theirs')
         resp = self.client.delete(
-            reverse('session-detail', kwargs={'session_id': str(other_session.id)}),
+            reverse('session-detail', kwargs={'chat_session_id': str(other_session.id)}),
         )
         assert resp.status_code == 404
         assert ChatSession.objects.filter(id=other_session.id).exists()
