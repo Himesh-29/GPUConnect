@@ -5,7 +5,11 @@ from rest_framework import generics, permissions, views, status
 from rest_framework.response import Response
 
 from .models import AgentToken
-from .serializers import RegisterSerializer, UserSerializer
+from .serializers import (
+    AgentTokenGenerateSerializer,
+    RegisterSerializer,
+    UserSerializer,
+)
 
 User = get_user_model()
 
@@ -32,7 +36,10 @@ class AgentTokenGenerateView(views.APIView):
 
     def post(self, request):
         """Generate a new agent token; returns the raw token once."""
-        label = request.data.get('label', 'Default Agent')
+        serializer = AgentTokenGenerateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        label = serializer.validated_data.get('label') or 'Default Agent'
 
         # Limit to 10 active tokens per user
         active_count = AgentToken.objects.filter(user=request.user, is_active=True).count()

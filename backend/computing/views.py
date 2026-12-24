@@ -11,6 +11,12 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 
 from .models import Job, Node, ChatSession
+from .serializers import (
+    ChatSessionRenameSerializer,
+    ChatSessionSerializer,
+    JobSubmitSerializer,
+    ProviderStatsQuerySerializer,
+)
 
 User = get_user_model()
 
@@ -42,22 +48,17 @@ class JobSubmissionView(views.APIView):
         """Create a job, deduct credits, and dispatch to an assigned GPU node."""
         user = request.user
 
-        prompt = request.data.get("prompt")
-        model = request.data.get("model", "llama3.2:latest")
-        raw_stream = request.data.get("stream", False)
-        if isinstance(raw_stream, str):
-            stream = raw_stream.lower() in ("true", "1", "yes", "on")
-        else:
-            stream = bool(raw_stream)
+        serializer = JobSubmitSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        if not prompt:
-            return Response(
-                {"error": "Prompt is required"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        data = serializer.validated_data
+        prompt = data["prompt"]
+        model = data["model"]
+        stream = data["stream"]
 
         # Validate session before touching the wallet
-        chat_session_id = request.data.get("chat_session_id")
+        chat_session_id = data.get("chat_session_id")
         session = None
         if chat_session_id:
             try:
@@ -231,7 +232,10 @@ class ProviderStatsView(views.APIView):
     def get(self, request):
         """Return comprehensive provider metrics for the current user."""
         from .utils import get_provider_stats  # pylint: disable=import-outside-toplevel
-        days = int(request.query_params.get("days", 30))
+        serializer = ProviderStatsQuerySerializer(data=request.query_params)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        days = serializer.validated_data["days"]
         stats = get_provider_stats(request.user, days)
         return Response(stats)
 
@@ -270,18 +274,10 @@ class SessionListView(views.APIView):
         return Response(data)
 
     def post(self, request):
-        name = request.data.get("name", "New Chat")
-        if not isinstance(name, str):
-            return Response(
-                {"error": "Session name must be a string of at most 255 characters."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        name = name.strip() or "New Chat"
-        if len(name) > 255:
-            return Response(
-                {"error": "Session name must be a string of at most 255 characters."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        serializer = ChatSessionSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        name = (serializer.validated_data.get("name") or "").strip() or "New Chat"
         session = ChatSession.objects.create(user=request.user, name=name)
         return Response({
             "id": str(session.id),
@@ -304,13 +300,10 @@ class SessionDetailView(views.APIView):
         if session is None:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        name = request.data.get("name")
-        if not isinstance(name, str):
-            return Response({"error": "A valid name (≤255 chars) is required."}, status=status.HTTP_400_BAD_REQUEST)
-        name = name.strip()
-        if not name or len(name) > 255:
-            return Response({"error": "A valid name (≤255 chars) is required."}, status=status.HTTP_400_BAD_REQUEST)
-        session.name = name
+        serializer = ChatSessionRenameSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        session.name = serializer.validated_data["name"].strip()
         session.save(update_fields=['name'])
         return Response({"status": "success", "name": session.name})
 
