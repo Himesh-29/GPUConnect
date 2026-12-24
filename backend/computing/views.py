@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import views, status
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from core.mixins import SerializerValidationMixin
@@ -145,73 +145,6 @@ class JobListView(views.APIView):
         """Return all jobs belonging to the authenticated user."""
         jobs = Job.objects.filter(user=request.user).order_by('-created_at')
         return Response(JobReadSerializer(jobs, many=True).data)
-
-
-class AvailableModelsView(views.APIView):
-    """Returns models available across all active nodes.
-    
-    Public endpoint — consumers can browse what's available before signing up.
-    """
-    permission_classes = [AllowAny]
-
-    def get(self, _request):
-        """Return models available across all active nodes."""
-        active_nodes = Node.objects.filter(is_active=True)
-        model_map = {}
-
-        for node in active_nodes:
-            models = node.gpu_info.get("models", [])
-            for m in models:
-                if m not in model_map:
-                    model_map[m] = {
-                        "name": m,
-                        "providers": 0,
-                        "nodes": [],
-                    }
-                model_map[m]["providers"] += 1
-                model_map[m]["nodes"].append(node.node_id)
-
-        models_list = sorted(model_map.values(), key=lambda x: -x["providers"])
-        return Response({
-            "models": models_list,
-            "total_nodes": active_nodes.count(),
-        })
-
-
-class NetworkStatsView(views.APIView):
-    """Public endpoint for network statistics."""
-    permission_classes = [AllowAny]
-
-    def get(self, _request):
-        """Return public network-wide statistics."""
-        active_nodes = Node.objects.filter(is_active=True).count()
-        total_jobs = Job.objects.count()
-        completed_jobs = Job.objects.filter(status="COMPLETED").count()
-
-        # Collect unique models
-        all_models = set()
-        for node in Node.objects.filter(is_active=True):
-            for m in node.gpu_info.get("models", []):
-                all_models.add(m)
-
-        return Response({
-            "active_nodes": active_nodes,
-            "total_jobs": total_jobs,
-            "completed_jobs": completed_jobs,
-            "available_models": len(all_models),
-        })
-
-
-class ProviderStatsView(SerializerValidationMixin, views.APIView):
-    """Authenticated endpoint returning comprehensive provider metrics."""
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        """Return comprehensive provider metrics for the current user."""
-        from .utils import get_provider_stats  # pylint: disable=import-outside-toplevel
-        days = self.get_validated_data(ProviderStatsQuerySerializer, request.query_params)["days"]
-        stats = get_provider_stats(request.user, days)
-        return Response(stats)
 
 
 class SessionListView(SerializerValidationMixin, views.APIView):
