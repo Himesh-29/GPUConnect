@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import axios from 'axios';
+import { /* useNavigate, Link, */ useSearchParams } from 'react-router-dom';
+// import { useAuth } from '../context/AuthContext';
+// import axios from 'axios';
 import './Auth.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
@@ -28,16 +28,16 @@ const handleOAuth = (provider: string) => {
 };
 
 export const Login: React.FC = () => {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  /* const [username, setUsername] = useState('');
+  const [password, setPassword] = useState(''); */
   const [searchParams, setSearchParams] = useSearchParams();
   const [error, setError] = useState(() =>
     searchParams.get('error') === 'oauth_failed'
       ? 'OAuth sign-in failed or was cancelled. Please try again.'
       : ''
   );
-  const navigate = useNavigate();
-  const { login } = useAuth();
+  // const navigate = useNavigate();
+  // const { login } = useAuth();
 
   useEffect(() => {
     if (searchParams.get('error') === 'oauth_failed') {
@@ -48,7 +48,7 @@ export const Login: React.FC = () => {
     }
   }, [searchParams, setSearchParams]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  /* const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     try {
@@ -60,7 +60,7 @@ export const Login: React.FC = () => {
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Invalid credentials. Please try again.');
     }
-  };
+  }; */
 
   return (
     <div className="auth-page">
@@ -79,9 +79,8 @@ export const Login: React.FC = () => {
           </button>
         </div>
 
-        <div className="auth-divider">or</div>
+        {/* <div className="auth-divider">or</div>
 
-        {/* Traditional Login */}
         <form className="auth-form" onSubmit={handleSubmit}>
           <input
             type="text"
@@ -101,7 +100,7 @@ export const Login: React.FC = () => {
         </form>
         <div className="auth-footer">
           Don't have an account? <Link to="/register">Create one</Link>
-        </div>
+        </div> */}
       </div>
     </div>
   );
