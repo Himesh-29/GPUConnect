@@ -729,7 +729,7 @@ const PlaygroundDashboard = ({ token }: { token: string | null }) => {
         setActiveSessionId(currentSessionId);
       }
 
-      const jobPayload = { prompt, model: selectedModel, session_id: currentSessionId, stream };
+      const jobPayload = { prompt, model: selectedModel, chat_session_id: currentSessionId, stream };
       
       // Optimistic Update: Insert temporary pending job
       const tempId = -Date.now();
@@ -761,7 +761,9 @@ const PlaygroundDashboard = ({ token }: { token: string | null }) => {
       })));
       setPrompt('');
     } catch (err: any) {
-      alert(`Error submitting job: ${err.response?.data?.error || err.message}`);
+      const data = err.response?.data;
+      const detail = data?.error || (data && typeof data === 'object' ? Object.values(data).flat().join(', ') : null);
+      alert(`Error submitting job: ${detail || err.message}`);
     }
     setSubmitting(false);
   };

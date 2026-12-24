@@ -10,7 +10,15 @@ from rest_framework import views, status
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 
+from core.mixins import SerializerValidationMixin
 from .models import Job, Node, ChatSession
+from .serializers import (
+    ChatSessionRenameSerializer,
+    ChatSessionSerializer,
+    JobReadSerializer,
+    JobSubmitSerializer,
+    ProviderStatsQuerySerializer,
+)
 
 User = get_user_model()
 
@@ -27,14 +35,14 @@ def _node_supports_model(node, model):
 
 def _select_target_node(other_nodes, model):
     """Select an active third-party node, preferring one advertising *model*."""
-    nodes = list(other_nodes.order_by("-last_heartbeat", "id"))
+    nodes = list(other_nodes.order_by("-last_heartbeat", "node_id"))
     for node in nodes:
         if _node_supports_model(node, model):
             return node
     return nodes[0] if nodes else None
 
 
-class JobSubmissionView(views.APIView):
+class JobSubmissionView(SerializerValidationMixin, views.APIView):
     """Submit a new GPU inference job."""
     permission_classes = [IsAuthenticated]
 
@@ -42,26 +50,17 @@ class JobSubmissionView(views.APIView):
         """Create a job, deduct credits, and dispatch to an assigned GPU node."""
         user = request.user
 
-        prompt = request.data.get("prompt")
-        model = request.data.get("model", "llama3.2:latest")
-        raw_stream = request.data.get("stream", False)
-        if isinstance(raw_stream, str):
-            stream = raw_stream.lower() in ("true", "1", "yes", "on")
-        else:
-            stream = bool(raw_stream)
-
-        if not prompt:
-            return Response(
-                {"error": "Prompt is required"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        data = self.get_validated_data(JobSubmitSerializer, request.data)
+        prompt = data["prompt"]
+        model = data["model"]
+        stream = data["stream"]
 
         # Validate session before touching the wallet
-        session_id = request.data.get("session_id")
+        chat_session_id = data.get("chat_session_id")
         session = None
-        if session_id:
+        if chat_session_id:
             try:
-                session = ChatSession.objects.get(id=session_id, user=user)
+                session = ChatSession.objects.get(id=chat_session_id, user=user)
             except ChatSession.DoesNotExist:
                 return Response(
                     {"error": "Session not found or forbidden."},
@@ -81,18 +80,18 @@ class JobSubmissionView(views.APIView):
         # Check Balance (1.00 base + 0.05 surcharge for streaming)
         job_cost = Decimal('1.05') if stream else Decimal('1.00')
         with transaction.atomic():
-            locked_user = User.objects.select_for_update().get(id=user.id)
-            if locked_user.wallet_balance < job_cost:
+            cur_user = User.objects.select_for_update().get(id=user.id)
+            if cur_user.wallet_balance < job_cost:
                 return Response(
                     {"error": "Insufficient funds"},
                     status=status.HTTP_402_PAYMENT_REQUIRED,
                 )
 
-            locked_user.wallet_balance -= job_cost
-            locked_user.save(update_fields=['wallet_balance'])
+            cur_user.wallet_balance -= job_cost
+            cur_user.save(update_fields=['wallet_balance'])
 
             job = Job.objects.create(
-                user=locked_user,
+                user=cur_user,
                 node=selected_node,
                 session=session,
                 task_type="inference",
@@ -101,28 +100,28 @@ class JobSubmissionView(views.APIView):
                 cost=job_cost,
             )
 
-        # If session name is default, we can optionally auto-update it here
-        if session and session.name == 'New Chat':
-            session.name = prompt[:30] + ('...' if len(prompt) > 30 else '')
-            session.save()
+            # If session name is default, we can optionally auto-update it here
+            if session and session.name == 'New Chat':
+                session.name = prompt[:30] + ('...' if len(prompt) > 30 else '')
+                session.save()
 
-        # Dispatch directly to the assigned GPU provider node
-        channel_layer = get_channel_layer()
-        async_to_sync(channel_layer.group_send)(
-            f"node_{selected_node.node_id}",
-            {
-                "type": "job_dispatch",
-                "job_data": {
-                    "task_id": job.id,
-                    "owner_id": user.id,
-                    "model": model,
-                    "prompt": prompt,
-                    "stream": stream
+            # Dispatch directly to the assigned GPU provider node
+            channel_layer = get_channel_layer()
+            async_to_sync(channel_layer.group_send)(
+                f"node_{selected_node.node_id}",
+                {
+                    "type": "job_dispatch",
+                    "job_data": {
+                        "task_id": job.id,
+                        "owner_id": user.id,
+                        "model": model,
+                        "prompt": prompt,
+                        "stream": stream
+                    }
                 }
-            }
-        )
+            )
 
-        return Response({"status": "submitted", "job_id": job.id}, status=status.HTTP_201_CREATED)
+            return Response({"status": "submitted", "job_id": job.id}, status=status.HTTP_201_CREATED)
 
 
 class JobDetailView(views.APIView):
@@ -135,17 +134,7 @@ class JobDetailView(views.APIView):
         if job.user != request.user:
             return Response({"error": "Unauthorized"}, status=status.HTTP_403_FORBIDDEN)
 
-        return Response({
-            "id": job.id,
-            "session_id": str(job.session_id) if job.session_id is not None else None,
-            "status": job.status,
-            "result": job.result,
-            "prompt": job.input_data.get("prompt"),
-            "model": job.input_data.get("model"),
-            "cost": str(job.cost) if job.cost else None,
-            "created_at": job.created_at,
-            "completed_at": job.completed_at,
-        })
+        return Response(JobReadSerializer(job).data)
 
 
 class JobListView(views.APIView):
@@ -155,18 +144,7 @@ class JobListView(views.APIView):
     def get(self, request):
         """Return all jobs belonging to the authenticated user."""
         jobs = Job.objects.filter(user=request.user).order_by('-created_at')
-        data = [{
-            "id": j.id,
-            "session_id": str(j.session_id) if j.session_id is not None else None,
-            "status": j.status,
-            "prompt": j.input_data.get("prompt", "")[:80],
-            "model": j.input_data.get("model", ""),
-            "cost": str(j.cost) if j.cost else None,
-            "result": j.result,
-            "created_at": j.created_at,
-            "completed_at": j.completed_at,
-        } for j in jobs]
-        return Response(data)
+        return Response(JobReadSerializer(jobs, many=True).data)
 
 
 class AvailableModelsView(views.APIView):
@@ -224,19 +202,19 @@ class NetworkStatsView(views.APIView):
         })
 
 
-class ProviderStatsView(views.APIView):
+class ProviderStatsView(SerializerValidationMixin, views.APIView):
     """Authenticated endpoint returning comprehensive provider metrics."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         """Return comprehensive provider metrics for the current user."""
         from .utils import get_provider_stats  # pylint: disable=import-outside-toplevel
-        days = int(request.query_params.get("days", 30))
+        days = self.get_validated_data(ProviderStatsQuerySerializer, request.query_params)["days"]
         stats = get_provider_stats(request.user, days)
         return Response(stats)
 
 
-class SessionListView(views.APIView):
+class SessionListView(SerializerValidationMixin, views.APIView):
     """List and create Chat Sessions."""
     permission_classes = [IsAuthenticated]
 
@@ -270,18 +248,8 @@ class SessionListView(views.APIView):
         return Response(data)
 
     def post(self, request):
-        name = request.data.get("name", "New Chat")
-        if not isinstance(name, str):
-            return Response(
-                {"error": "Session name must be a string of at most 255 characters."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        name = name.strip() or "New Chat"
-        if len(name) > 255:
-            return Response(
-                {"error": "Session name must be a string of at most 255 characters."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        data = self.get_validated_data(ChatSessionSerializer, request.data)
+        name = (data.get("name") or "").strip() or "New Chat"
         session = ChatSession.objects.create(user=request.user, name=name)
         return Response({
             "id": str(session.id),
@@ -291,31 +259,26 @@ class SessionListView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class SessionDetailView(views.APIView):
+class SessionDetailView(SerializerValidationMixin, views.APIView):
     """Retrieve, update or delete a specific Chat Session."""
     permission_classes = [IsAuthenticated]
 
-    def _get_session(self, session_id, user):
+    def _get_session(self, chat_session_id, user):
         """Return the session owned by *user*, or None."""
-        return ChatSession.objects.filter(id=session_id, user=user).first()
+        return ChatSession.objects.filter(id=chat_session_id, user=user).first()
 
-    def patch(self, request, session_id):
-        session = self._get_session(session_id, request.user)
+    def patch(self, request, chat_session_id):
+        session = self._get_session(chat_session_id, request.user)
         if session is None:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        name = request.data.get("name")
-        if not isinstance(name, str):
-            return Response({"error": "A valid name (≤255 chars) is required."}, status=status.HTTP_400_BAD_REQUEST)
-        name = name.strip()
-        if not name or len(name) > 255:
-            return Response({"error": "A valid name (≤255 chars) is required."}, status=status.HTTP_400_BAD_REQUEST)
-        session.name = name
+        data = self.get_validated_data(ChatSessionRenameSerializer, request.data)
+        session.name = data["name"].strip()
         session.save(update_fields=['name'])
         return Response({"status": "success", "name": session.name})
 
-    def delete(self, request, session_id):
-        session = self._get_session(session_id, request.user)
+    def delete(self, request, chat_session_id):
+        session = self._get_session(chat_session_id, request.user)
         if session is None:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 

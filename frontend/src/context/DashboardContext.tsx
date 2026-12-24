@@ -24,7 +24,7 @@ interface JobInfo {
   result: any;
   created_at: string;
   completed_at: string | null;
-  session_id?: string;
+  chat_session_id?: string;
   streamed_text?: string;
 }
 
@@ -128,7 +128,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const newJobsBySessionId = new Map<string, any[]>();
       const fallbackSessionId = activeSessionIdRef.current || prev[0]?.id;
       newJobs.forEach(newJob => {
-        const targetId = newJob.session_id ? String(newJob.session_id) : fallbackSessionId;
+        const targetId = newJob.chat_session_id ? String(newJob.chat_session_id) : fallbackSessionId;
         if (!targetId) return;
         const list = newJobsBySessionId.get(targetId) || [];
         list.push(newJob);

@@ -54,14 +54,16 @@ const JobSubmitter: React.FC = () => {
         try {
             const response = await axios.post(
                 `${API_URL}/api/computing/submit-job/`,
-                { prompt, model },
+                { prompt, model, stream: false },
                 { headers: { Authorization: `Bearer ${token}` } }
             );
             const jobId = response.data.job_id;
             setActiveJobId(jobId);
             setStatus(`Job #${jobId} submitted — waiting for result...`);
         } catch (err: any) {
-            setStatus(`Error: ${err.response?.data?.error || err.message}`);
+            const data = err.response?.data;
+            const detail = data?.error || (data && typeof data === 'object' ? Object.values(data).flat().join(', ') : null);
+            setStatus(`Error: ${detail || err.message}`);
         }
         setSubmitting(false);
     };

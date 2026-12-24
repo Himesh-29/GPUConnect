@@ -7,8 +7,13 @@ from django.utils import timezone
 from rest_framework import generics, permissions, views, status
 from rest_framework.response import Response
 
+from .mixins import SerializerValidationMixin
 from .models import AgentToken
-from .serializers import RegisterSerializer, UserSerializer
+from .serializers import (
+    AgentTokenGenerateSerializer,
+    RegisterSerializer,
+    UserSerializer,
+)
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -53,13 +58,14 @@ class UserProfileView(SafeAPIExceptionMixin, generics.RetrieveUpdateAPIView):
         return self.request.user
 
 
-class AgentTokenGenerateView(SafeAPIExceptionMixin, views.APIView):
+class AgentTokenGenerateView(SafeAPIExceptionMixin, SerializerValidationMixin, views.APIView):
     """Generate a new agent token. Returns the raw token ONCE."""
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
         """Generate a new agent token; returns the raw token once."""
-        label = request.data.get('label', 'Default Agent')
+        data = self.get_validated_data(AgentTokenGenerateSerializer, request.data)
+        label = data.get('label') or 'Default Agent'
 
         # Limit to 10 active tokens per user
         active_count = AgentToken.objects.filter(user=request.user, is_active=True).count()

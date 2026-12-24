@@ -6,6 +6,7 @@
 ![Stack](https://img.shields.io/badge/Tech-Django%20%7C%20React%20%7C%20Ollama-black?style=flat-square)
 
 ![GPU Connect Demo — Model Marketplace, Streaming AI Playground, and Provider Analytics](docs/demo.gif)
+[![Interactive LLD](https://img.shields.io/badge/Architecture-Interactive%20LLD-blue?style=for-the-badge)](https://himesh-29.github.io/GPUConnect/gpu_connect_lld.html)
 
 **GPU Connect** is a decentralized compute marketplace that pairs AI inference workloads with idle GPU nodes over WebSockets, enabling live model discovery, streaming LLM responses, and automated credit settlement.
 

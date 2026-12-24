@@ -44,3 +44,14 @@ class RegisterSerializer(serializers.ModelSerializer):
             role=validated_data.get('role', 'USER')
         )
         return user
+
+
+class AgentTokenGenerateSerializer(serializers.Serializer):  # pylint: disable=abstract-method
+    """Validates agent token generation payload."""
+
+    label = serializers.CharField(
+        max_length=100,
+        required=False,
+        default='Default Agent',
+        allow_blank=True,
+    )
