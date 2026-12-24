@@ -57,11 +57,11 @@ class JobSubmissionView(views.APIView):
             )
 
         # Validate session before touching the wallet
-        session_id = request.data.get("session_id")
+        chat_session_id = request.data.get("chat_session_id")
         session = None
-        if session_id:
+        if chat_session_id:
             try:
-                session = ChatSession.objects.get(id=session_id, user=user)
+                session = ChatSession.objects.get(id=chat_session_id, user=user)
             except ChatSession.DoesNotExist:
                 return Response(
                     {"error": "Session not found or forbidden."},
@@ -137,7 +137,7 @@ class JobDetailView(views.APIView):
 
         return Response({
             "id": job.id,
-            "session_id": str(job.session_id) if job.session_id is not None else None,
+            "chat_session_id": str(job.session_id) if job.session_id is not None else None,
             "status": job.status,
             "result": job.result,
             "prompt": job.input_data.get("prompt"),
@@ -157,7 +157,7 @@ class JobListView(views.APIView):
         jobs = Job.objects.filter(user=request.user).order_by('-created_at')
         data = [{
             "id": j.id,
-            "session_id": str(j.session_id) if j.session_id is not None else None,
+            "chat_session_id": str(j.session_id) if j.session_id is not None else None,
             "status": j.status,
             "prompt": j.input_data.get("prompt", "")[:80],
             "model": j.input_data.get("model", ""),
@@ -295,12 +295,12 @@ class SessionDetailView(views.APIView):
     """Retrieve, update or delete a specific Chat Session."""
     permission_classes = [IsAuthenticated]
 
-    def _get_session(self, session_id, user):
+    def _get_session(self, chat_session_id, user):
         """Return the session owned by *user*, or None."""
-        return ChatSession.objects.filter(id=session_id, user=user).first()
+        return ChatSession.objects.filter(id=chat_session_id, user=user).first()
 
-    def patch(self, request, session_id):
-        session = self._get_session(session_id, request.user)
+    def patch(self, request, chat_session_id):
+        session = self._get_session(chat_session_id, request.user)
         if session is None:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
@@ -314,8 +314,8 @@ class SessionDetailView(views.APIView):
         session.save(update_fields=['name'])
         return Response({"status": "success", "name": session.name})
 
-    def delete(self, request, session_id):
-        session = self._get_session(session_id, request.user)
+    def delete(self, request, chat_session_id):
+        session = self._get_session(chat_session_id, request.user)
         if session is None:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
