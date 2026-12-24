@@ -10,6 +10,7 @@ from rest_framework import views, status
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 
+from core.mixins import SerializerValidationMixin
 from .models import Job, Node, ChatSession
 from .serializers import (
     ChatSessionRenameSerializer,
@@ -40,7 +41,7 @@ def _select_target_node(other_nodes, model):
     return nodes[0] if nodes else None
 
 
-class JobSubmissionView(views.APIView):
+class JobSubmissionView(SerializerValidationMixin, views.APIView):
     """Submit a new GPU inference job."""
     permission_classes = [IsAuthenticated]
 
@@ -48,11 +49,7 @@ class JobSubmissionView(views.APIView):
         """Create a job, deduct credits, and dispatch to an assigned GPU node."""
         user = request.user
 
-        serializer = JobSubmitSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-        data = serializer.validated_data
+        data = self.get_validated_data(JobSubmitSerializer, request.data)
         prompt = data["prompt"]
         model = data["model"]
         stream = data["stream"]
@@ -225,22 +222,19 @@ class NetworkStatsView(views.APIView):
         })
 
 
-class ProviderStatsView(views.APIView):
+class ProviderStatsView(SerializerValidationMixin, views.APIView):
     """Authenticated endpoint returning comprehensive provider metrics."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         """Return comprehensive provider metrics for the current user."""
         from .utils import get_provider_stats  # pylint: disable=import-outside-toplevel
-        serializer = ProviderStatsQuerySerializer(data=request.query_params)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        days = serializer.validated_data["days"]
+        days = self.get_validated_data(ProviderStatsQuerySerializer, request.query_params)["days"]
         stats = get_provider_stats(request.user, days)
         return Response(stats)
 
 
-class SessionListView(views.APIView):
+class SessionListView(SerializerValidationMixin, views.APIView):
     """List and create Chat Sessions."""
     permission_classes = [IsAuthenticated]
 
@@ -274,10 +268,8 @@ class SessionListView(views.APIView):
         return Response(data)
 
     def post(self, request):
-        serializer = ChatSessionSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        name = (serializer.validated_data.get("name") or "").strip() or "New Chat"
+        data = self.get_validated_data(ChatSessionSerializer, request.data)
+        name = (data.get("name") or "").strip() or "New Chat"
         session = ChatSession.objects.create(user=request.user, name=name)
         return Response({
             "id": str(session.id),
@@ -287,7 +279,7 @@ class SessionListView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class SessionDetailView(views.APIView):
+class SessionDetailView(SerializerValidationMixin, views.APIView):
     """Retrieve, update or delete a specific Chat Session."""
     permission_classes = [IsAuthenticated]
 
@@ -300,10 +292,8 @@ class SessionDetailView(views.APIView):
         if session is None:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        serializer = ChatSessionRenameSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        session.name = serializer.validated_data["name"].strip()
+        data = self.get_validated_data(ChatSessionRenameSerializer, request.data)
+        session.name = data["name"].strip()
         session.save(update_fields=['name'])
         return Response({"status": "success", "name": session.name})
 
