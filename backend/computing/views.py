@@ -27,7 +27,7 @@ def _node_supports_model(node, model):
 
 def _select_target_node(other_nodes, model):
     """Select an active third-party node, preferring one advertising *model*."""
-    nodes = list(other_nodes.order_by("-last_heartbeat", "id"))
+    nodes = list(other_nodes.order_by("-last_heartbeat", "node_id"))
     for node in nodes:
         if _node_supports_model(node, model):
             return node

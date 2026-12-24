@@ -37,7 +37,7 @@ class TestComputingSystem:
         job.refresh_from_db()
         assert job.status == 'RUNNING'
         assert job.node == self.node
-        assert result == f"Assigned Job {job.id} to Node {self.node.id}"
+        assert result == f"Assigned Job {job.id} to Node {self.node.node_id}"
 
     def test_no_nodes_available(self):
         """Job stays PENDING when no active nodes exist."""
