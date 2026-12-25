@@ -57,10 +57,10 @@ class JobSubmissionView(SerializerValidationMixin, views.APIView):
 
         # Validate session before touching the wallet
         chat_session_id = data.get("chat_session_id")
-        session = None
+        chat_session = None
         if chat_session_id:
             try:
-                session = ChatSession.objects.get(id=chat_session_id, user=user)
+                chat_session = ChatSession.objects.get(id=chat_session_id, user=user)
             except ChatSession.DoesNotExist:
                 return Response(
                     {"error": "Session not found or forbidden."},
@@ -93,17 +93,17 @@ class JobSubmissionView(SerializerValidationMixin, views.APIView):
             job = Job.objects.create(
                 user=cur_user,
                 node=selected_node,
-                session=session,
+                session=chat_session,
                 task_type="inference",
                 input_data={"prompt": prompt, "model": model, "stream": stream},
                 status="PENDING",
                 cost=job_cost,
             )
 
-            # If session name is default, we can optionally auto-update it here
-            if session and session.name == 'New Chat':
-                session.name = prompt[:30] + ('...' if len(prompt) > 30 else '')
-                session.save()
+            # If chat session name is default, we can optionally auto-update it here
+            if chat_session and chat_session.name == 'New Chat':
+                chat_session.name = prompt[:30] + ('...' if len(prompt) > 30 else '')
+                chat_session.save()
 
             # Dispatch directly to the assigned GPU provider node
             channel_layer = get_channel_layer()
@@ -147,14 +147,14 @@ class JobListView(views.APIView):
         return Response(JobReadSerializer(jobs, many=True).data)
 
 
-class SessionListView(SerializerValidationMixin, views.APIView):
+class ChatSessionListView(SerializerValidationMixin, views.APIView):
     """List and create Chat Sessions."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        sessions = ChatSession.objects.filter(user=request.user).order_by('-created_at')
+        chat_sessions = ChatSession.objects.filter(user=request.user).order_by('-created_at')
         data = []
-        for s in sessions:
+        for s in chat_sessions:
             jobs = list(s.jobs.order_by('created_at').values(
                 'id', 'status', 'input_data', 'result', 'cost', 'created_at', 'completed_at'
             ))
@@ -164,9 +164,9 @@ class SessionListView(SerializerValidationMixin, views.APIView):
                 formatted_jobs.append({
                     "id": j['id'],
                     "status": j['status'],
-                    "prompt": j['input_data'].get('prompt', ''),
-                    "model": j['input_data'].get('model', ''),
-                    "cost": str(j['cost']) if j['cost'] else None,
+                    "prompt": j['input_data']['prompt'],
+                    "model": j['input_data']['model'],
+                    "cost": str(j['cost']),
                     "result": j['result'],
                     "created_at": j['created_at'],
                     "completed_at": j['completed_at'],
@@ -183,37 +183,37 @@ class SessionListView(SerializerValidationMixin, views.APIView):
     def post(self, request):
         data = self.get_validated_data(ChatSessionSerializer, request.data)
         name = (data.get("name") or "").strip() or "New Chat"
-        session = ChatSession.objects.create(user=request.user, name=name)
+        chat_session = ChatSession.objects.create(user=request.user, name=name)
         return Response({
-            "id": str(session.id),
-            "name": session.name,
-            "created_at": session.created_at,
+            "id": str(chat_session.id),
+            "name": chat_session.name,
+            "created_at": chat_session.created_at,
             "jobs": []
         }, status=status.HTTP_201_CREATED)
 
 
-class SessionDetailView(SerializerValidationMixin, views.APIView):
+class ChatSessionDetailView(SerializerValidationMixin, views.APIView):
     """Retrieve, update or delete a specific Chat Session."""
     permission_classes = [IsAuthenticated]
 
-    def _get_session(self, chat_session_id, user):
-        """Return the session owned by *user*, or None."""
+    def _get_chat_session(self, chat_session_id, user):
+        """Return the chat session owned by *user*, or None."""
         return ChatSession.objects.filter(id=chat_session_id, user=user).first()
 
     def patch(self, request, chat_session_id):
-        session = self._get_session(chat_session_id, request.user)
-        if session is None:
+        chat_session = self._get_chat_session(chat_session_id, request.user)
+        if chat_session is None:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
         data = self.get_validated_data(ChatSessionRenameSerializer, request.data)
-        session.name = data["name"].strip()
-        session.save(update_fields=['name'])
-        return Response({"status": "success", "name": session.name})
+        chat_session.name = data["name"].strip()
+        chat_session.save(update_fields=['name'])
+        return Response({"status": "success", "name": chat_session.name})
 
     def delete(self, request, chat_session_id):
-        session = self._get_session(chat_session_id, request.user)
-        if session is None:
+        chat_session = self._get_chat_session(chat_session_id, request.user)
+        if chat_session is None:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        session.delete()
+        chat_session.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
