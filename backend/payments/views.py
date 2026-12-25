@@ -1,10 +1,15 @@
 """Views for wallet balance, deposits, and payment webhooks."""
+from __future__ import annotations
+
 import hashlib
 import hmac
+from typing import Any
 
 from django.conf import settings
 from rest_framework import generics, permissions, status
+from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from .models import Transaction, CreditLog
@@ -17,7 +22,7 @@ class HasValidWebhookSignature(permissions.BasePermission):
 
     message = "Invalid or missing payment webhook signature."
 
-    def has_permission(self, request, view):
+    def has_permission(self, request: Request, view: APIView) -> bool:
         """Verify X-Webhook-Signature against PAYMENT_WEBHOOK_SECRET."""
         secret = getattr(settings, "PAYMENT_WEBHOOK_SECRET", "")
         if not secret:
@@ -42,7 +47,7 @@ class WalletBalanceView(APIView):
 
     permission_classes = (permissions.IsAuthenticated,)
 
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         """Return wallet balance and recent credit log entries."""
         logs = CreditLog.objects.filter(user=request.user).order_by('-created_at')
         serializer = CreditLogSerializer(logs, many=True)
@@ -59,7 +64,7 @@ class DepositView(generics.CreateAPIView):
     serializer_class = TransactionSerializer
     permission_classes = (permissions.IsAuthenticated,)
 
-    def perform_create(self, serializer):
+    def perform_create(self, serializer: BaseSerializer[Any]) -> None:
         # In real app, interacting with Stripe/Razorpay happens here to get ID
         # For prototype, we just create a pending transaction
         serializer.save(user=self.request.user, type='DEPOSIT', status='PENDING')
@@ -73,7 +78,7 @@ class MockPaymentWebhookView(APIView):
 
     permission_classes = (HasValidWebhookSignature,)
 
-    def post(self, _request, transaction_id):
+    def post(self, _request: Request, transaction_id: int) -> Response:
         """Process a verified payment webhook for the given transaction."""
         success = CreditService.process_transaction(transaction_id)
         if success:

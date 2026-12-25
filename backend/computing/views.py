@@ -1,13 +1,18 @@
 """Views for the computing module — job submission, listing, and stats."""
+from __future__ import annotations
+
 from decimal import Decimal
+from typing import Any
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from rest_framework import views, status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from core.mixins import SerializerValidationMixin
@@ -23,7 +28,7 @@ from .serializers import (
 User = get_user_model()
 
 
-def _node_supports_model(node, model):
+def _node_supports_model(node: Node, model: str) -> bool:
     """Return True if *node*'s gpu_info advertises *model*."""
     info = node.gpu_info or {}
     for entry in info.get("models", []):
@@ -33,7 +38,7 @@ def _node_supports_model(node, model):
     return False
 
 
-def _select_target_node(other_nodes, model):
+def _select_target_node(other_nodes: QuerySet[Node], model: str) -> Node | None:
     """Select an active third-party node, preferring one advertising *model*."""
     nodes = list(other_nodes.order_by("-last_heartbeat", "node_id"))
     for node in nodes:
@@ -46,7 +51,7 @@ class JobSubmissionView(SerializerValidationMixin, views.APIView):
     """Submit a new GPU inference job."""
     permission_classes = [IsAuthenticated]
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         """Create a job, deduct credits, and dispatch to an assigned GPU node."""
         user = request.user
 
@@ -128,7 +133,7 @@ class JobDetailView(views.APIView):
     """Retrieve details for a single job."""
     permission_classes = [IsAuthenticated]
 
-    def get(self, request, job_id):
+    def get(self, request: Request, job_id: int) -> Response:
         """Return job details if the requesting user owns the job."""
         job = get_object_or_404(Job, id=job_id)
         if job.user != request.user:
@@ -141,7 +146,7 @@ class JobListView(views.APIView):
     """List all jobs for the authenticated user."""
     permission_classes = [IsAuthenticated]
 
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         """Return all jobs belonging to the authenticated user."""
         jobs = Job.objects.filter(user=request.user).order_by('-created_at')
         return Response(JobReadSerializer(jobs, many=True).data)
@@ -151,7 +156,7 @@ class ChatSessionListView(SerializerValidationMixin, views.APIView):
     """List and create Chat Sessions."""
     permission_classes = [IsAuthenticated]
 
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         chat_sessions = ChatSession.objects.filter(user=request.user).order_by('-created_at')
         data = []
         for s in chat_sessions:
@@ -180,7 +185,7 @@ class ChatSessionListView(SerializerValidationMixin, views.APIView):
             })
         return Response(data)
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         data = self.get_validated_data(ChatSessionSerializer, request.data)
         name = (data.get("name") or "").strip() or "New Chat"
         chat_session = ChatSession.objects.create(user=request.user, name=name)
@@ -196,11 +201,11 @@ class ChatSessionDetailView(SerializerValidationMixin, views.APIView):
     """Retrieve, update or delete a specific Chat Session."""
     permission_classes = [IsAuthenticated]
 
-    def _get_chat_session(self, chat_session_id, user):
+    def _get_chat_session(self, chat_session_id: str, user: Any) -> ChatSession | None:
         """Return the chat session owned by *user*, or None."""
         return ChatSession.objects.filter(id=chat_session_id, user=user).first()
 
-    def patch(self, request, chat_session_id):
+    def patch(self, request: Request, chat_session_id: str) -> Response:
         chat_session = self._get_chat_session(chat_session_id, request.user)
         if chat_session is None:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
@@ -210,7 +215,7 @@ class ChatSessionDetailView(SerializerValidationMixin, views.APIView):
         chat_session.save(update_fields=['name'])
         return Response({"status": "success", "name": chat_session.name})
 
-    def delete(self, request, chat_session_id):
+    def delete(self, request: Request, chat_session_id: str) -> Response:
         chat_session = self._get_chat_session(chat_session_id, request.user)
         if chat_session is None:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)

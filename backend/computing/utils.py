@@ -1,8 +1,11 @@
 """Utility functions for computing module statistics and metrics."""
+from __future__ import annotations
+
 import datetime
 from decimal import Decimal
+from typing import Any
 
-from django.db.models import Count, Sum
+from django.db.models import Count, QuerySet, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -10,7 +13,9 @@ from payments.models import CreditLog
 from .models import Job, Node
 
 
-def _get_earnings_summary(user, since):
+def _get_earnings_summary(
+    user: Any, since: datetime.datetime
+) -> tuple[Decimal, Decimal, list[dict[str, Any]]]:
     """Return total earnings, period earnings, and daily earnings breakdown."""
     earnings_logs = CreditLog.objects.filter(
         user=user,
@@ -36,7 +41,7 @@ def _get_earnings_summary(user, since):
     return total_earnings, period_earnings, earnings_by_day
 
 
-def _get_model_breakdown(jobs_served_period):
+def _get_model_breakdown(jobs_served_period: QuerySet[Job]) -> list[dict[str, Any]]:
     """Return per-model job count and provider earnings for served jobs."""
     model_stats = {}
     for job in jobs_served_period:
@@ -50,7 +55,7 @@ def _get_model_breakdown(jobs_served_period):
     return list(model_stats.values())
 
 
-def _get_recent_transactions(user, limit=50):
+def _get_recent_transactions(user: Any, limit: int = 50) -> list[dict[str, Any]]:
     """Return the user's most recent credit transactions."""
     recent_logs = CreditLog.objects.filter(user=user).order_by("-created_at")[:limit]
     return [{
@@ -62,7 +67,7 @@ def _get_recent_transactions(user, limit=50):
     } for log in recent_logs]
 
 
-def _get_consumer_jobs(user, limit=50):
+def _get_consumer_jobs(user: Any, limit: int = 50) -> tuple[int, list[dict[str, Any]]]:
     """Return total submitted job count and formatted recent consumer jobs."""
     my_jobs = Job.objects.filter(user=user).order_by("-created_at")
     consumer_jobs = []
@@ -87,7 +92,7 @@ def _get_consumer_jobs(user, limit=50):
     return my_jobs.count(), consumer_jobs
 
 
-def get_provider_stats(user, days=30):
+def get_provider_stats(user: Any, days: int = 30) -> dict[str, Any]:
     """
     Calculates comprehensive provider and consumer metrics for a user.
     Reusable by both REST views and WebSocket consumers.

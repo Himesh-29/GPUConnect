@@ -1,7 +1,12 @@
 """Views for the core module — registration, profiles, and agent tokens."""
+from __future__ import annotations
+
+from typing import Any
+
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import generics, permissions, views, status
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from .mixins import SerializerValidationMixin
@@ -20,7 +25,7 @@ class RegisterView(generics.CreateAPIView):
     permission_classes = (permissions.AllowAny,)
     serializer_class = RegisterSerializer
 
-    def post(self, request, *args, **kwargs):
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Temporarily disable username/password registration."""
         return Response(
             {
@@ -37,7 +42,7 @@ class DisabledTokenObtainPairView(views.APIView):
     """Temporarily disable username/password JWT login in favor of OAuth."""
     permission_classes = (permissions.AllowAny,)
 
-    def post(self, _request):
+    def post(self, _request: Request) -> Response:
         """Temporarily disable username/password login."""
         return Response(
             {
@@ -55,7 +60,7 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
     permission_classes = (permissions.IsAuthenticated,)
     serializer_class = UserSerializer
 
-    def get_object(self):
+    def get_object(self) -> Any:
         """Return the current authenticated user."""
         return self.request.user
 
@@ -64,7 +69,7 @@ class AgentTokenGenerateView(SerializerValidationMixin, views.APIView):
     """Generate a new agent token. Returns the raw token ONCE."""
     permission_classes = [permissions.IsAuthenticated]
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         """Generate a new agent token; returns the raw token once."""
         data = self.get_validated_data(AgentTokenGenerateSerializer, request.data)
         label = data.get('label') or 'Default Agent'
@@ -91,7 +96,7 @@ class AgentTokenListView(views.APIView):
     """List all active agent tokens for the current user."""
     permission_classes = [permissions.IsAuthenticated]
 
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         """List all active agent tokens for the current user."""
         tokens = AgentToken.objects.filter(user=request.user, is_active=True)
         data = [{
@@ -108,7 +113,7 @@ class AgentTokenRevokeView(views.APIView):
     """Revoke an agent token by ID."""
     permission_classes = [permissions.IsAuthenticated]
 
-    def post(self, request, token_id):
+    def post(self, request: Request, token_id: int) -> Response:
         """Revoke an agent token by ID."""
         try:
             token = AgentToken.objects.get(id=token_id, user=request.user, is_active=True)
@@ -126,7 +131,7 @@ class HealthCheckView(views.APIView):
     """Health check endpoint for cron jobs and monitoring. No auth required."""
     permission_classes = [permissions.AllowAny]
 
-    def get(self, _request):
+    def get(self, _request: Request) -> Response:
         """Return service health status."""
         return Response({
             "status": "healthy",
