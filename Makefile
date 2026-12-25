@@ -36,7 +36,7 @@ test: test-backend test-frontend
 
 test-backend:
 	@echo "Running backend tests..."
-	cd backend && uv run pytest -v
+	cd backend && DJANGO_DEBUG=True uv run pytest -v
 
 test-frontend:
 	@echo "Running frontend tests..."
