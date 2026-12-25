@@ -10,43 +10,18 @@ from payments.models import CreditLog
 from .models import Job, Node
 
 
-def get_provider_stats(user, days=30):  # pylint: disable=too-many-locals
-    """
-    Calculates comprehensive provider and consumer metrics for a user.
-    Reusable by both REST views and WebSocket consumers.
-    """
-    since = timezone.now() - datetime.timedelta(days=days)
-
-    # --- Provider Nodes ---
-    my_nodes = Node.objects.filter(owner=user)
-    active_nodes = my_nodes.filter(is_active=True)
-
-    # --- Jobs Served (jobs completed on my nodes) ---
-    jobs_served = Job.objects.filter(
-        node__owner=user,
-        status="COMPLETED"
-    )
-    jobs_served_period = jobs_served.filter(completed_at__gte=since)
-
-    # --- Earnings ---
+def _get_earnings_summary(user, since):
+    """Return total earnings, period earnings, and daily earnings breakdown."""
     earnings_logs = CreditLog.objects.filter(
         user=user,
         amount__gt=0,
-        description__startswith="Earned:"
+        description__startswith="Earned:",
     )
     total_earnings = earnings_logs.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
     period_earnings = earnings_logs.filter(
-        created_at__gte=since
+        created_at__gte=since,
     ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
 
-    # --- Spending (as consumer) ---
-    spending_logs = CreditLog.objects.filter(
-        user=user,
-        amount__lt=0
-    )
-    total_spent = abs(spending_logs.aggregate(total=Sum("amount"))["total"] or Decimal("0.00"))
-
-    # --- Earnings over time ---
     earnings_by_day = list(
         earnings_logs.filter(created_at__gte=since)
         .annotate(date=TruncDate("created_at"))
@@ -58,7 +33,11 @@ def get_provider_stats(user, days=30):  # pylint: disable=too-many-locals
         entry["date"] = entry["date"].isoformat()
         entry["earned"] = float(entry["earned"])
 
-    # --- Per-model breakdown ---
+    return total_earnings, period_earnings, earnings_by_day
+
+
+def _get_model_breakdown(jobs_served_period):
+    """Return per-model job count and provider earnings for served jobs."""
     model_stats = {}
     for job in jobs_served_period:
         model = "unknown"
@@ -68,40 +47,63 @@ def get_provider_stats(user, days=30):  # pylint: disable=too-many-locals
             model_stats[model] = {"model": model, "jobs": 0, "earned": 0.0}
         model_stats[model]["jobs"] += 1
         model_stats[model]["earned"] += 0.80  # PROVIDER_SHARE
+    return list(model_stats.values())
 
-    # --- Recent transactions ---
-    recent_logs = CreditLog.objects.filter(user=user).order_by("-created_at")[:50]
-    transactions = [{
+
+def _get_recent_transactions(user, limit=50):
+    """Return the user's most recent credit transactions."""
+    recent_logs = CreditLog.objects.filter(user=user).order_by("-created_at")[:limit]
+    return [{
         "id": log.id,
         "amount": float(log.amount),
         "description": log.description,
         "created_at": log.created_at.isoformat(),
-        "type": "earning" if log.amount > 0 else "spending"
+        "type": "earning" if log.amount > 0 else "spending",
     } for log in recent_logs]
 
-    # --- Jobs I submitted (as consumer) ---
-    my_jobs = Job.objects.filter(user=user).order_by('-created_at')
+
+def _get_consumer_jobs(user, limit=50):
+    """Return total submitted job count and formatted recent consumer jobs."""
+    my_jobs = Job.objects.filter(user=user).order_by("-created_at")
     consumer_jobs = []
-    for j in my_jobs[:50]:
-        prompt = ""
-        model = "unknown"
-        if isinstance(j.input_data, dict):
-            prompt = (j.input_data or {}).get("prompt", "")[:80]
-            model = (j.input_data or {}).get("model", "")
+    for job in my_jobs[:limit]:
+        if isinstance(job.input_data, dict):
+            raw_prompt = (job.input_data or {}).get("prompt", "")
+            prompt = raw_prompt[:80] + ("..." if len(raw_prompt) > 80 else "")
+            model = (job.input_data or {}).get("model", "unknown")
         else:
-            prompt = str(j.input_data)[:80]
+            prompt = str(job.input_data)[:80]
+            model = "unknown"
         consumer_jobs.append({
-            "id": j.id,
-            "status": j.status,
+            "id": job.id,
+            "status": job.status,
             "prompt": prompt,
             "model": model,
-            "cost": str(j.cost) if j.cost else None,
-            "result": j.result,
-            "created_at": j.created_at.isoformat(),
-            "completed_at": (
-                j.completed_at.isoformat() if j.completed_at else None
-            ),
+            "cost": str(job.cost),
+            "result": job.result,
+            "created_at": job.created_at.isoformat(),
+            "completed_at": job.completed_at.isoformat() if job.completed_at else None,
         })
+    return my_jobs.count(), consumer_jobs
+
+
+def get_provider_stats(user, days=30):
+    """
+    Calculates comprehensive provider and consumer metrics for a user.
+    Reusable by both REST views and WebSocket consumers.
+    """
+    since = timezone.now() - datetime.timedelta(days=days)
+
+    my_nodes = Node.objects.filter(owner=user)
+    jobs_served = Job.objects.filter(node__owner=user, status="COMPLETED")
+    jobs_served_period = jobs_served.filter(completed_at__gte=since)
+
+    total_earnings, period_earnings, earnings_by_day = _get_earnings_summary(user, since)
+    total_spent = abs(
+        CreditLog.objects.filter(user=user, amount__lt=0)
+        .aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+    )
+    total_consumer_jobs, consumer_jobs = _get_consumer_jobs(user)
 
     return {
         "provider": {
@@ -109,17 +111,17 @@ def get_provider_stats(user, days=30):  # pylint: disable=too-many-locals
             "period_earnings": float(period_earnings),
             "total_jobs_served": jobs_served.count(),
             "period_jobs_served": jobs_served_period.count(),
-            "active_nodes": active_nodes.count(),
+            "active_nodes": my_nodes.filter(is_active=True).count(),
             "total_nodes": my_nodes.count(),
             "earnings_by_day": earnings_by_day,
-            "model_breakdown": list(model_stats.values()),
+            "model_breakdown": _get_model_breakdown(jobs_served_period),
         },
         "consumer": {
             "total_spent": float(total_spent),
-            "total_jobs": my_jobs.count(),
+            "total_jobs": total_consumer_jobs,
             "jobs": consumer_jobs,
         },
         "wallet_balance": float(user.wallet_balance),
-        "transactions": transactions,
+        "transactions": _get_recent_transactions(user),
         "period_days": days,
     }

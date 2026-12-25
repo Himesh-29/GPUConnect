@@ -37,7 +37,7 @@ class TestDisabledPasswordAuth:
         assert 'Google or GitHub' in resp.data['error']
 
 
-@pytest.mark.skip(reason="Username/password auth temporarily disabled in favor of OAuth")
+@pytest.mark.skip(reason="OAuth-only mode")
 @pytest.mark.django_db
 class TestRegistration:
     """Tests for POST /api/core/register/"""
@@ -126,7 +126,7 @@ class TestRegistration:
         assert resp.status_code == 400
 
 
-@pytest.mark.skip(reason="Username/password auth temporarily disabled in favor of OAuth")
+@pytest.mark.skip(reason="OAuth-only mode")
 @pytest.mark.django_db
 class TestLogin:
     """Tests for POST /api/core/token/"""

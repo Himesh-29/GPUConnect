@@ -1,5 +1,7 @@
 """Tests for computing utilities."""
+import datetime
 from decimal import Decimal
+from django.utils import timezone
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -7,7 +9,13 @@ from django.utils import timezone
 
 from payments.models import CreditLog
 from ..models import Job, Node
-from ..utils import get_provider_stats
+from ..utils import (
+    get_provider_stats,
+    _get_earnings_summary,
+    _get_model_breakdown,
+    _get_recent_transactions,
+    _get_consumer_jobs,
+)
 
 User = get_user_model()
 
@@ -185,3 +193,57 @@ class GetProviderStatsTests(TestCase):
         )
         stats = get_provider_stats(self.provider, days=30)
         self.assertEqual(stats['consumer']['total_spent'], 15.0)
+
+
+class ProviderStatsHelperTests(TestCase):
+    """Direct unit tests for computing.utils helper functions."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='helper_user', password='pass')
+        self.node = Node.objects.create(
+            owner=self.user, node_id='helper-node', name='Helper Node', is_active=True
+        )
+
+    def test_get_earnings_summary_returns_totals_and_daily(self):
+        CreditLog.objects.create(
+            user=self.user, amount=Decimal('4.00'), description='Earned: Job #1'
+        )
+        since = timezone.now() - datetime.timedelta(days=7)
+        total, period, by_day = _get_earnings_summary(self.user, since)
+        self.assertEqual(total, Decimal('4.00'))
+        self.assertEqual(period, Decimal('4.00'))
+        self.assertEqual(len(by_day), 1)
+        self.assertEqual(by_day[0]['earned'], 4.0)
+
+    def test_get_model_breakdown_aggregates_models(self):
+        Job.objects.create(
+            user=self.user, node=self.node, task_type='inference',
+            input_data={'model': 'llama3'}, status='COMPLETED',
+        )
+        Job.objects.create(
+            user=self.user, node=self.node, task_type='inference',
+            input_data={'model': 'llama3'}, status='COMPLETED',
+        )
+        breakdown = _get_model_breakdown(Job.objects.filter(node=self.node))
+        self.assertEqual(len(breakdown), 1)
+        self.assertEqual(breakdown[0]['model'], 'llama3')
+        self.assertEqual(breakdown[0]['jobs'], 2)
+
+    def test_get_recent_transactions_respects_limit(self):
+        for i in range(3):
+            CreditLog.objects.create(
+                user=self.user, amount=Decimal('-1.00'), description=f'Spent: {i}'
+            )
+        txns = _get_recent_transactions(self.user, limit=2)
+        self.assertEqual(len(txns), 2)
+        self.assertEqual(txns[0]['type'], 'spending')
+
+    def test_get_consumer_jobs_returns_count_and_formatted_list(self):
+        Job.objects.create(
+            user=self.user, task_type='inference',
+            input_data={'prompt': 'hi', 'model': 'gemma3'}, status='COMPLETED',
+        )
+        total, jobs = _get_consumer_jobs(self.user, limit=10)
+        self.assertEqual(total, 1)
+        self.assertEqual(jobs[0]['prompt'], 'hi')
+        self.assertEqual(jobs[0]['model'], 'gemma3')
