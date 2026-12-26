@@ -148,6 +148,7 @@ launchctl load "$PLIST_PATH" 2>/dev/null
 launchctl start "$PLIST_LABEL"
 echo "✅ GPU Connect Agent started."
 echo "   Logs: tail -f $INSTALL_DIR/agent.log"
+echo "   Errors: tail -f $INSTALL_DIR/agent.err.log"
 HELPER_EOF
 chmod +x "$INSTALL_DIR/gpu-connect-start"
 
@@ -164,6 +165,7 @@ cat > "$INSTALL_DIR/gpu-connect-status" << HELPER_EOF
 if launchctl list | grep -q "$PLIST_LABEL"; then
     echo "✅ GPU Connect Agent is running."
     echo "   Logs: tail -f $INSTALL_DIR/agent.log"
+echo "   Errors: tail -f $INSTALL_DIR/agent.err.log"
 else
     echo "⏹  GPU Connect Agent is not running."
     echo "   Start with: gpu-connect-start"

@@ -39,8 +39,8 @@ class GPUConsumer(AsyncWebsocketConsumer):
         self.group_name = "gpu_nodes"
         self.node_group = None
         await self.channel_layer.group_add(
-            self.group_name,
-            self.channel_name
+            self.group_name,  # Common room for all GPU nodes
+            self.channel_name  # Individual WebSocket connection
         )
         await self.accept()
         logger.info("WebSocket Connected")
@@ -530,7 +530,7 @@ class GPUConsumer(AsyncWebsocketConsumer):
             return False
 
         with transaction.atomic():
-            job = Job.objects.select_for_update().select_related("node").filter(
+            job = Job.objects.select_for_update(of=("self",)).select_related("node").filter(
                 id=task_id,
             ).first()
             if not self._can_transition_job(job, provider_user_id, node_id):
@@ -586,7 +586,7 @@ class GPUConsumer(AsyncWebsocketConsumer):
         """Atomically mark an assigned PENDING/RUNNING job as FAILED."""
         from .models import Job  # pylint: disable=import-outside-toplevel
         with transaction.atomic():
-            job = Job.objects.select_for_update().select_related("node").filter(
+            job = Job.objects.select_for_update(of=("self",)).select_related("node").filter(
                 id=task_id,
             ).first()
             if not self._can_transition_job(job, provider_user_id, node_id):
@@ -610,8 +610,8 @@ class DashboardConsumer(AsyncWebsocketConsumer):
 
         # 1. Join public group
         await self.channel_layer.group_add(
-            self.group_name,
-            self.channel_name
+            self.group_name,  # Common room for all GPU nodes
+            self.channel_name  # Individual WebSocket connection
         )
 
         # 2. Authenticate User (via query param ?token=...)

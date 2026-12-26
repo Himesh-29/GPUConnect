@@ -67,6 +67,11 @@ gpu-connect-token gpc_your_token_here
 gpu-connect-start
 ```
 
+> **Local Docker testing:** To connect to a local backend (`localhost:8000`) instead of production, run:
+> ```bash
+> GPU_CONNECT_ENV=local ~/.gpu-connect-agent/venv/bin/python ~/.gpu-connect-agent/agent_ollama.py
+> ```
+
 ## Commands
 
 | Command | Description |
