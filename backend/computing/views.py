@@ -110,20 +110,21 @@ class JobSubmissionView(SerializerValidationMixin, views.APIView):
                 chat_session.name = prompt[:30] + ('...' if len(prompt) > 30 else '')
                 chat_session.save()
 
-            # Dispatch directly to the assigned GPU provider node
+            # Dispatch directly to the assigned GPU provider node after commit
             channel_layer = get_channel_layer()
-            async_to_sync(channel_layer.group_send)(
-                f"node_{selected_node.node_id}",
-                {
-                    "type": "job_dispatch",
-                    "job_data": {
-                        "task_id": job.id,
-                        "owner_id": user.id,
-                        "model": model,
-                        "prompt": prompt,
-                        "stream": stream
-                    }
-                }
+            payload = {
+                "type": "job_dispatch",
+                "job_data": {
+                    "task_id": job.id,
+                    "owner_id": user.id,
+                    "model": model,
+                    "prompt": prompt,
+                    "stream": stream,
+                },
+            }
+            node_group = f"node_{selected_node.node_id}"
+            transaction.on_commit(
+                lambda: async_to_sync(channel_layer.group_send)(node_group, payload)
             )
 
             return Response({"status": "submitted", "job_id": job.id}, status=status.HTTP_201_CREATED)
