@@ -5,12 +5,14 @@ from typing import Any
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.utils import timezone
 from rest_framework import generics, permissions, views, status
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .mixins import SerializerValidationMixin
 from .models import AgentToken
@@ -29,7 +31,9 @@ class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        """Temporarily disable username/password registration."""
+        """Allow username/password registration only in local DEBUG mode."""
+        if settings.DEBUG:
+            return super().post(request, *args, **kwargs)
         return Response(
             {
                 "error": (
@@ -41,12 +45,14 @@ class RegisterView(generics.CreateAPIView):
         )
 
 
-class DisabledTokenObtainPairView(views.APIView):
-    """Temporarily disable username/password JWT login in favor of OAuth."""
+class DisabledTokenObtainPairView(TokenObtainPairView):
+    """Allow username/password JWT login only in local DEBUG mode."""
     permission_classes = (permissions.AllowAny,)
 
-    def post(self, _request: Request) -> Response:
-        """Temporarily disable username/password login."""
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Allow username/password login only in local DEBUG mode."""
+        if settings.DEBUG:
+            return super().post(request, *args, **kwargs)
         return Response(
             {
                 "error": (
