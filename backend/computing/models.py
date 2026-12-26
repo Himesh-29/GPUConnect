@@ -1,5 +1,7 @@
 """Models for the computing module — GPU nodes and inference jobs."""
 from django.conf import settings
+from decimal import Decimal
+
 from django.db import models
 
 
@@ -60,3 +62,23 @@ class Job(models.Model):
 
     def __str__(self):
         return f"Job {self.id} - {self.status}"
+
+
+class PricingConfig(models.Model):
+    """Singleton DB-backed pricing configuration for jobs and provider payouts."""
+
+    base_job_cost = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("1.00")
+    )
+    stream_surcharge = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0.05")
+    )
+    provider_share = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("1.00")
+    )
+
+    def __str__(self) -> str:
+        return (
+            f"PricingConfig(base={self.base_job_cost}, "
+            f"stream=+{self.stream_surcharge}, provider={self.provider_share})"
+        )

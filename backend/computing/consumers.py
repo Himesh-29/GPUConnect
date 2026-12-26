@@ -13,7 +13,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 JOB_COST = Decimal("1.00")
-PROVIDER_SHARE = Decimal("1.00")
+from .utils import get_pricing_config
 
 # Nodes with no heartbeat for this long are auto-marked inactive
 NODE_STALE_THRESHOLD = timedelta(seconds=45)
@@ -548,31 +548,35 @@ class GPUConsumer(AsyncWebsocketConsumer):
                 logger.error("Provider user %s not found", provider_user_id)
                 return False
 
+            pricing = get_pricing_config()
+            provider_share = pricing["provider_share"]
+            base_cost = pricing["base_job_cost"]
+
             job.status = "COMPLETED"
             job.result = result_data
             job.completed_at = timezone.now()
             if job.cost is None:
-                job.cost = JOB_COST
+                job.cost = base_cost
             job.save(update_fields=["status", "result", "completed_at", "cost"])
 
-            provider.wallet_balance += PROVIDER_SHARE
+            provider.wallet_balance += provider_share
             provider.save(update_fields=["wallet_balance"])
             input_data = job.input_data if isinstance(job.input_data, dict) else {}
             model_name = input_data.get("model", "unknown")
             CreditLog.objects.create(
                 user=provider,
-                amount=PROVIDER_SHARE,
+                amount=provider_share,
                 description=f"Earned: Job #{task_id} completed (model: {model_name})",
             )
             CreditLog.objects.get_or_create(
                 user=job.user,
-                amount=-JOB_COST,
+                amount=-base_cost,
                 description=f"Spent: Job #{task_id} (model: {model_name})",
                 defaults={"created_at": job.created_at},
             )
             logger.info(
                 "Provider %s earned $%s for Job %s",
-                provider.username, PROVIDER_SHARE, task_id,
+                provider.username, provider_share, task_id,
             )
 
         logger.info("Job %s completed successfully", task_id)

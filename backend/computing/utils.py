@@ -2,15 +2,54 @@
 from __future__ import annotations
 
 import datetime
+import logging
+import time
 from decimal import Decimal
 from typing import Any
 
+from django.db import DatabaseError
 from django.db.models import Count, QuerySet, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from payments.models import CreditLog
-from .models import Job, Node
+from .models import Job, Node, PricingConfig
+
+logger = logging.getLogger(__name__)
+
+
+DEFAULT_PRICING: dict[str, Decimal] = {
+    "base_job_cost": Decimal("1.00"),
+    "stream_surcharge": Decimal("0.05"),
+    "provider_share": Decimal("1.00"),
+}
+
+
+def get_pricing_config(
+    max_attempts: int = 5, base_delay: float = 0.1
+) -> dict[str, Decimal]:
+    """Return pricing config dict from DB with exponential retry and dict fallback."""
+    for attempt in range(max_attempts):
+        try:
+            config = PricingConfig.objects.get(pk=1)
+            return {
+                "base_job_cost": config.base_job_cost,
+                "stream_surcharge": config.stream_surcharge,
+                "provider_share": config.provider_share,
+            }
+        except PricingConfig.DoesNotExist:
+            logger.warning("PricingConfig(pk=1) not found; using default pricing dict.")
+            return dict(DEFAULT_PRICING)
+        except DatabaseError as exc:
+            if attempt == max_attempts - 1:
+                logger.warning(
+                    "Database unavailable after %d attempts (%s); using default pricing dict.",
+                    max_attempts,
+                    exc,
+                )
+                return dict(DEFAULT_PRICING)
+            time.sleep(base_delay * (2 ** attempt))
+    return dict(DEFAULT_PRICING)
 
 
 def _get_earnings_summary(
@@ -43,6 +82,7 @@ def _get_earnings_summary(
 
 def _get_model_breakdown(jobs_served_period: QuerySet[Job]) -> list[dict[str, Any]]:
     """Return per-model job count and provider earnings for served jobs."""
+    provider_share = float(get_pricing_config()["provider_share"])
     model_stats = {}
     for job in jobs_served_period:
         model = "unknown"
@@ -51,7 +91,7 @@ def _get_model_breakdown(jobs_served_period: QuerySet[Job]) -> list[dict[str, An
         if model not in model_stats:
             model_stats[model] = {"model": model, "jobs": 0, "earned": 0.0}
         model_stats[model]["jobs"] += 1
-        model_stats[model]["earned"] += 0.80  # PROVIDER_SHARE
+        model_stats[model]["earned"] += provider_share
     return list(model_stats.values())
 
 

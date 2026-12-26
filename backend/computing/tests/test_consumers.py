@@ -12,8 +12,8 @@ from computing.consumers import (
     GPUConsumer,
     DashboardConsumer,
     JOB_COST,
-    PROVIDER_SHARE,
 )
+from computing.utils import DEFAULT_PRICING
 from computing.models import Job, Node
 
 User = get_user_model()
@@ -187,7 +187,7 @@ class TestGPUConsumerDBHelpers:
             job.id, {"output": "result"}, self.provider.id,
         )
         self.provider.refresh_from_db()
-        assert self.provider.wallet_balance == Decimal("100.00") + PROVIDER_SHARE
+        assert self.provider.wallet_balance == Decimal("100.00") + DEFAULT_PRICING["provider_share"]
 
     def test_complete_job_nonexistent(self):
         """_complete_job handles nonexistent job gracefully."""
@@ -217,7 +217,7 @@ class TestGPUConsumerDBHelpers:
         assert second is False
         self.provider.refresh_from_db()
         job.refresh_from_db()
-        assert self.provider.wallet_balance == Decimal("100.00") + PROVIDER_SHARE
+        assert self.provider.wallet_balance == Decimal("100.00") + DEFAULT_PRICING["provider_share"]
         assert job.result == {"output": "first"}
         assert CreditLog.objects.filter(user=self.provider, amount__gt=0).count() == 1
 
@@ -644,7 +644,7 @@ class TestGPUConsumerWebSocket:
 
         await database_sync_to_async(provider.refresh_from_db)()
         await database_sync_to_async(job.refresh_from_db)()
-        assert provider.wallet_balance == Decimal("100.00") + PROVIDER_SHARE
+        assert provider.wallet_balance == Decimal("100.00") + DEFAULT_PRICING["provider_share"]
         earned_count = await database_sync_to_async(
             CreditLog.objects.filter(user=provider, amount__gt=0).count
         )()
