@@ -1,13 +1,13 @@
-import React /* , { useState } */ from 'react';
-import { /* useNavigate, */ Link } from 'react-router-dom';
-// import { useAuth } from '../context/AuthContext';
-// import axios from 'axios';
+import React, { useState } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import axios from 'axios';
 import './Auth.css';
 
-// const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 export const Register: React.FC = () => {
-  /* const [username, setUsername] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -37,40 +37,42 @@ export const Register: React.FC = () => {
         setError('Registration failed. Please try again.');
       }
     }
-  }; */
+  };
 
   return (
     <div className="auth-page">
       <div className="auth-card">
         <h2>Create Account</h2>
         <p className="auth-subtitle">Join the decentralized GPU network</p>
-        {/* {error && <div className="auth-error">{error}</div>} */}
-        {/* <form className="auth-form" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            placeholder="Username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-          />
-          <input
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <input
-            type="password"
-            placeholder="Password (min 8 characters)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={8}
-          />
+        {error && <div className="auth-error">{error}</div>}
+        {import.meta.env.DEV && (
+          <form className="auth-form" onSubmit={handleSubmit}>
+            <input
+              type="text"
+              placeholder="Username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+            />
+            <input
+              type="email"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <input
+              type="password"
+              placeholder="Password (min 8 characters)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              minLength={8}
+            />
 
-          <button type="submit" className="btn-primary">Create Account</button>
-        </form> */}
+            <button type="submit" className="btn-primary">Create Account</button>
+          </form>
+        )}
         <div className="auth-footer">
           Already have an account? <Link to="/login">Sign in</Link>
         </div>
