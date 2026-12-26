@@ -32,8 +32,11 @@ def _load_env_local():
 _load_env_local()
 
 # Configuration
-SERVER_URL = os.environ.get("SERVER_URL", "wss://gpu-connect-api.onrender.com/ws/computing/")
-API_URL = os.environ.get("API_URL", "https://gpu-connect-api.onrender.com")
+_IS_LOCAL = os.environ.get("GPU_CONNECT_ENV", "").lower() == "local"
+_DEFAULT_WS = "ws://localhost:8000/ws/computing/" if _IS_LOCAL else "wss://gpu-connect-api.onrender.com/ws/computing/"
+_DEFAULT_API = "http://localhost:8000" if _IS_LOCAL else "https://gpu-connect-api.onrender.com"
+SERVER_URL = os.environ.get("SERVER_URL", _DEFAULT_WS)
+API_URL = os.environ.get("API_URL", _DEFAULT_API)
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 NODE_ID = os.environ.get("NODE_ID", f"node-{uuid.uuid4().hex[:8]}")
 
@@ -283,7 +286,8 @@ async def agent_loop(auth_token: str):
 
 def get_dashboard_url():
     """Get the frontend dashboard URL."""
-    frontend_url = os.environ.get("FRONTEND_URL", "https://gpu-connect.vercel.app")
+    default_frontend = "http://localhost:5173" if _IS_LOCAL else "https://gpu-connect.vercel.app"
+    frontend_url = os.environ.get("FRONTEND_URL", default_frontend)
     return f"{frontend_url}/dashboard?tab=provider"
 
 
