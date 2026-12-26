@@ -12,7 +12,6 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-JOB_COST = Decimal("1.00")
 from .utils import get_pricing_config
 
 # Nodes with no heartbeat for this long are auto-marked inactive
