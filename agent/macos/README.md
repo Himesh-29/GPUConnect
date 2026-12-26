@@ -25,7 +25,9 @@ chmod +x install.sh
 sudo ./install.sh
 ```
 
-> **Note:** `sudo` is needed to symlink `gpu-connect-*` commands into `/usr/local/bin`. If running from a git clone instead of the release archive, run from `agent/`:
+> **Note:** `sudo` is needed to symlink `gpu-connect-*` commands into `/usr/local/bin`. Without `sudo`, run them directly from `~/.gpu-connect-agent/` (e.g., `~/.gpu-connect-agent/gpu-connect-token <token>`).
+>
+> If running from a git clone instead of the release archive, run from `agent/`:
 > ```bash
 > cd agent
 > chmod +x macos/install.sh

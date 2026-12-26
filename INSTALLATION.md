@@ -282,6 +282,7 @@ sudo ./install.sh
 ```
 
 > **From a git clone:** run from `agent/` so `agent_ollama.py` is in the current directory (`cd agent && sudo ./macos/install.sh`).
+> **Without `sudo`:** run the helper scripts directly from `~/.gpu-connect-agent/` (e.g., `~/.gpu-connect-agent/gpu-connect-token <token>`).
 
 The installer will:
 - Create a virtual environment at `~/.gpu-connect-agent/`
