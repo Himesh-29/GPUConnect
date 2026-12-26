@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.utils import timezone
 from rest_framework import generics, permissions, views, status
 from rest_framework.request import Request
@@ -132,10 +135,37 @@ class HealthCheckView(views.APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, _request: Request) -> Response:
-        """Return service health status."""
-        return Response({
-            "status": "healthy",
-            "service": "GPU Connect API",
-            "timestamp": timezone.now().isoformat(),
-            "version": "2.1"
-        })
+        """Return service health status including database and Redis checks."""
+        db_status = "up"
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+        except Exception:  # pylint: disable=broad-exception-caught
+            db_status = "down"
+
+        redis_status = "up"
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer is None:
+                redis_status = "down"
+            else:
+                async_to_sync(channel_layer.group_discard)(
+                    "health_check_probe", "probe"
+                )
+        except Exception:  # pylint: disable=broad-exception-caught
+            redis_status = "down"
+
+        overall_healthy = db_status == "up" and redis_status == "up"
+        return Response(
+            {
+                "status": "healthy" if overall_healthy else "degraded",
+                "service": "GPU Connect API",
+                "timestamp": timezone.now().isoformat(),
+                "version": "2.1",
+                "dependencies": {
+                    "database": db_status,
+                    "redis": redis_status,
+                },
+            },
+            status=status.HTTP_200_OK if overall_healthy else status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
