@@ -22,8 +22,15 @@ cd gpu-connect-agent-macos
 
 ```bash
 chmod +x install.sh
-./install.sh
+sudo ./install.sh
 ```
+
+> **Note:** `sudo` is needed to symlink `gpu-connect-*` commands into `/usr/local/bin`. If running from a git clone instead of the release archive, run from `agent/`:
+> ```bash
+> cd agent
+> chmod +x macos/install.sh
+> sudo ./macos/install.sh
+> ```
 
 This will:
 - Create a virtual environment at `~/.gpu-connect-agent/`

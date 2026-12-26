@@ -277,9 +277,11 @@ cd gpu-connect-agent
 # Make scripts executable
 chmod +x install.sh uninstall.sh
 
-# Run the installer
-./install.sh
+# Run the installer (sudo creates /usr/local/bin/gpu-connect-* symlinks)
+sudo ./install.sh
 ```
+
+> **From a git clone:** run from `agent/` so `agent_ollama.py` is in the current directory (`cd agent && sudo ./macos/install.sh`).
 
 The installer will:
 - Create a virtual environment at `~/.gpu-connect-agent/`
