@@ -17,6 +17,7 @@ from rest_framework.response import Response
 
 from core.mixins import SerializerValidationMixin
 from .models import Job, Node, ChatSession
+from .utils import get_pricing_config
 from .serializers import (
     ChatSessionRenameSerializer,
     ChatSessionSerializer,
@@ -82,8 +83,11 @@ class JobSubmissionView(SerializerValidationMixin, views.APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Check Balance (1.00 base + 0.05 surcharge for streaming)
-        job_cost = Decimal('1.05') if stream else Decimal('1.00')
+        # Check Balance (DB-backed base_job_cost + stream_surcharge)
+        pricing = get_pricing_config()
+        job_cost = pricing["base_job_cost"] + (
+            pricing["stream_surcharge"] if stream else Decimal("0.00")
+        )
         with transaction.atomic():
             cur_user = User.objects.select_for_update().get(id=user.id)
             if cur_user.wallet_balance < job_cost:
