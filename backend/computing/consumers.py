@@ -585,8 +585,11 @@ class GPUConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def _fail_job(self, task_id, error_data, provider_user_id=None, node_id=None):
-        """Atomically mark an assigned PENDING/RUNNING job as FAILED."""
+        """Atomically mark an assigned PENDING/RUNNING job as FAILED and refund consumer."""
         from .models import Job  # pylint: disable=import-outside-toplevel
+        from core.models import User  # pylint: disable=import-outside-toplevel
+        from payments.models import CreditLog  # pylint: disable=import-outside-toplevel
+
         with transaction.atomic():
             job = Job.objects.select_for_update(of=("self",)).select_related("node").filter(
                 id=task_id,
@@ -598,6 +601,19 @@ class GPUConsumer(AsyncWebsocketConsumer):
             job.result = error_data
             job.completed_at = timezone.now()
             job.save(update_fields=["status", "result", "completed_at"])
+
+            if job.cost:
+                consumer = User.objects.select_for_update().filter(
+                    id=job.user_id,
+                ).first()
+                if consumer:
+                    consumer.wallet_balance += job.cost
+                    consumer.save(update_fields=["wallet_balance"])
+                    CreditLog.objects.create(
+                        user=consumer,
+                        amount=job.cost,
+                        description=f"Refund: Job #{task_id} failed",
+                    )
 
         logger.error("Job %s failed: %s", task_id, error_data)
         return True
