@@ -22,8 +22,17 @@ cd gpu-connect-agent-macos
 
 ```bash
 chmod +x install.sh
-./install.sh
+sudo ./install.sh
 ```
+
+> **Note:** `sudo` is needed to symlink `gpu-connect-*` commands into `/usr/local/bin`. Without `sudo`, run them directly from `~/.gpu-connect-agent/` (e.g., `~/.gpu-connect-agent/gpu-connect-token <token>`).
+>
+> If running from a git clone instead of the release archive, run from `agent/`:
+> ```bash
+> cd agent
+> chmod +x macos/install.sh
+> sudo ./macos/install.sh
+> ```
 
 This will:
 - Create a virtual environment at `~/.gpu-connect-agent/`
@@ -57,6 +66,11 @@ gpu-connect-token gpc_your_token_here
 ```bash
 gpu-connect-start
 ```
+
+> **Local Docker testing:** To connect to a local backend (`localhost:8000`) instead of production, run:
+> ```bash
+> GPU_CONNECT_ENV=local ~/.gpu-connect-agent/venv/bin/python ~/.gpu-connect-agent/agent_ollama.py
+> ```
 
 ## Commands
 

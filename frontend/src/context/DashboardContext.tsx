@@ -12,7 +12,7 @@ interface DashboardStats {
 
 interface ModelInfo {
   name: string;
-  providers: number;
+  num_providers: number;
 }
 
 interface JobInfo {

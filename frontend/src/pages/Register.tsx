@@ -45,32 +45,34 @@ export const Register: React.FC = () => {
         <h2>Create Account</h2>
         <p className="auth-subtitle">Join the decentralized GPU network</p>
         {error && <div className="auth-error">{error}</div>}
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            placeholder="Username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-          />
-          <input
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <input
-            type="password"
-            placeholder="Password (min 8 characters)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={8}
-          />
+        {import.meta.env.DEV && (
+          <form className="auth-form" onSubmit={handleSubmit}>
+            <input
+              type="text"
+              placeholder="Username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+            />
+            <input
+              type="email"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <input
+              type="password"
+              placeholder="Password (min 8 characters)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              minLength={8}
+            />
 
-          <button type="submit" className="btn-primary">Create Account</button>
-        </form>
+            <button type="submit" className="btn-primary">Create Account</button>
+          </form>
+        )}
         <div className="auth-footer">
           Already have an account? <Link to="/login">Sign in</Link>
         </div>

@@ -1,4 +1,9 @@
 """Business logic for wallet credits and payment processing."""
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
@@ -11,7 +16,7 @@ class CreditService:
     """Service class for processing transactions and credit transfers."""
     @staticmethod
     @transaction.atomic
-    def process_transaction(transaction_id):
+    def process_transaction(transaction_id: int) -> bool:
         """
         Finalizes a pending transaction and updates user wallet.
         """
@@ -51,7 +56,9 @@ class CreditService:
 
     @staticmethod
     @transaction.atomic
-    def transfer_credits(sender, receiver, amount, job_id=None):
+    def transfer_credits(
+        sender: Any, receiver: Any, amount: Decimal, job_id: int | None = None
+    ) -> None:
         """
         Transfers credits from Consumer (sender) to Provider (receiver).
         """

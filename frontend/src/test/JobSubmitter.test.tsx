@@ -98,7 +98,7 @@ describe('JobSubmitter Component', () => {
       mockWS.onmessage?.({
         data: JSON.stringify({
           type: 'models_update',
-          models: [{ name: 'llama3.2:latest', providers: 2 }],
+          models: [{ name: 'llama3.2:latest', num_providers: 2 }],
         }),
       })
     })
@@ -142,7 +142,7 @@ describe('JobSubmitter Component', () => {
       mockWS.onmessage?.({
         data: JSON.stringify({
           type: 'models_update',
-          models: [{ name: 'llama3.2:latest', providers: 1 }],
+          models: [{ name: 'llama3.2:latest', num_providers: 1 }],
         }),
       })
     })

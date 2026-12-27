@@ -79,29 +79,32 @@ export const Login: React.FC = () => {
           </button>
         </div>
 
-        <div className="auth-divider">or</div>
+        {import.meta.env.DEV && (
+          <>
+            <div className="auth-divider">or</div>
 
-        {/* Traditional Login */}
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            placeholder="Username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          <button type="submit" className="btn-primary">Sign In</button>
-        </form>
-        <div className="auth-footer">
-          Don't have an account? <Link to="/register">Create one</Link>
-        </div>
+            <form className="auth-form" onSubmit={handleSubmit}>
+              <input
+                type="text"
+                placeholder="Username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+              />
+              <input
+                type="password"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button type="submit" className="btn-primary">Sign In</button>
+            </form>
+            <div className="auth-footer">
+              Don't have an account? <Link to="/register">Create one</Link>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

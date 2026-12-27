@@ -98,7 +98,7 @@ const JobSubmitter: React.FC = () => {
                     ) : (
                         models.map(m => (
                             <option key={m.name} value={m.name}>
-                                {m.name} — {m.providers} node{m.providers > 1 ? 's' : ''}
+                                {m.name} — {m.num_providers} node{m.num_providers > 1 ? 's' : ''}
                             </option>
                         ))
                     )}

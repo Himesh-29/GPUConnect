@@ -12,17 +12,15 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-JOB_COST = Decimal("1.00")
-PROVIDER_SHARE = Decimal("1.00")
-
-# Nodes with no heartbeat for this long are auto-marked inactive
-NODE_STALE_THRESHOLD = timedelta(seconds=45)
+from config.config import GlobalConfigService
 
 
 def _cleanup_stale_nodes():
     """Mark nodes inactive if their last heartbeat is older than threshold."""
     from .models import Node  # pylint: disable=import-outside-toplevel
-    cutoff = timezone.now() - NODE_STALE_THRESHOLD
+    cutoff = timezone.now() - timedelta(
+        seconds=GlobalConfigService.get_node_heartbeat()["node_stale_threshold_seconds"]
+    )
     stale = Node.objects.filter(is_active=True, last_heartbeat__lt=cutoff)
     count = stale.update(is_active=False)
     if count:
@@ -40,8 +38,8 @@ class GPUConsumer(AsyncWebsocketConsumer):
         self.group_name = "gpu_nodes"
         self.node_group = None
         await self.channel_layer.group_add(
-            self.group_name,
-            self.channel_name
+            self.group_name,  # Common room for all GPU nodes
+            self.channel_name  # Individual WebSocket connection
         )
         await self.accept()
         logger.info("WebSocket Connected")
@@ -109,13 +107,16 @@ class GPUConsumer(AsyncWebsocketConsumer):
                     name = m
                 if name:
                     model_counts[name] = model_counts.get(name, 0) + 1
-        return [{"name": k, "providers": v} for k, v in model_counts.items()]
+        return [{"name": k, "num_providers": v} for k, v in model_counts.items()]
 
     async def _keep_alive(self):
         """Send periodic pings and RE-VALIDATE token to handle revocation."""
         try:
             while True:
-                await asyncio.sleep(15)
+                interval = (await database_sync_to_async(GlobalConfigService.get_node_heartbeat)())[
+                    "keep_alive_interval"
+                ]
+                await asyncio.sleep(interval)
 
                 # Re-validate token if we are registered
                 if self.auth_token:
@@ -531,7 +532,7 @@ class GPUConsumer(AsyncWebsocketConsumer):
             return False
 
         with transaction.atomic():
-            job = Job.objects.select_for_update().select_related("node").filter(
+            job = Job.objects.select_for_update(of=("self",)).select_related("node").filter(
                 id=task_id,
             ).first()
             if not self._can_transition_job(job, provider_user_id, node_id):
@@ -548,31 +549,35 @@ class GPUConsumer(AsyncWebsocketConsumer):
                 logger.error("Provider user %s not found", provider_user_id)
                 return False
 
+            pricing = GlobalConfigService.get_pricing()
+            provider_share = pricing["provider_share"]
+            base_cost = pricing["base_job_cost"]
+
             job.status = "COMPLETED"
             job.result = result_data
             job.completed_at = timezone.now()
             if job.cost is None:
-                job.cost = JOB_COST
+                job.cost = base_cost
             job.save(update_fields=["status", "result", "completed_at", "cost"])
 
-            provider.wallet_balance += PROVIDER_SHARE
+            provider.wallet_balance += provider_share
             provider.save(update_fields=["wallet_balance"])
             input_data = job.input_data if isinstance(job.input_data, dict) else {}
             model_name = input_data.get("model", "unknown")
             CreditLog.objects.create(
                 user=provider,
-                amount=PROVIDER_SHARE,
+                amount=provider_share,
                 description=f"Earned: Job #{task_id} completed (model: {model_name})",
             )
             CreditLog.objects.get_or_create(
                 user=job.user,
-                amount=-JOB_COST,
+                amount=-base_cost,
                 description=f"Spent: Job #{task_id} (model: {model_name})",
                 defaults={"created_at": job.created_at},
             )
             logger.info(
                 "Provider %s earned $%s for Job %s",
-                provider.username, PROVIDER_SHARE, task_id,
+                provider.username, provider_share, task_id,
             )
 
         logger.info("Job %s completed successfully", task_id)
@@ -580,10 +585,13 @@ class GPUConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def _fail_job(self, task_id, error_data, provider_user_id=None, node_id=None):
-        """Atomically mark an assigned PENDING/RUNNING job as FAILED."""
+        """Atomically mark an assigned PENDING/RUNNING job as FAILED and refund consumer."""
         from .models import Job  # pylint: disable=import-outside-toplevel
+        from core.models import User  # pylint: disable=import-outside-toplevel
+        from payments.models import CreditLog  # pylint: disable=import-outside-toplevel
+
         with transaction.atomic():
-            job = Job.objects.select_for_update().select_related("node").filter(
+            job = Job.objects.select_for_update(of=("self",)).select_related("node").filter(
                 id=task_id,
             ).first()
             if not self._can_transition_job(job, provider_user_id, node_id):
@@ -593,6 +601,19 @@ class GPUConsumer(AsyncWebsocketConsumer):
             job.result = error_data
             job.completed_at = timezone.now()
             job.save(update_fields=["status", "result", "completed_at"])
+
+            if job.cost:
+                consumer = User.objects.select_for_update().filter(
+                    id=job.user_id,
+                ).first()
+                if consumer:
+                    consumer.wallet_balance += job.cost
+                    consumer.save(update_fields=["wallet_balance"])
+                    CreditLog.objects.create(
+                        user=consumer,
+                        amount=job.cost,
+                        description=f"Refund: Job #{task_id} failed",
+                    )
 
         logger.error("Job %s failed: %s", task_id, error_data)
         return True
@@ -607,8 +628,8 @@ class DashboardConsumer(AsyncWebsocketConsumer):
 
         # 1. Join public group
         await self.channel_layer.group_add(
-            self.group_name,
-            self.channel_name
+            self.group_name,  # Common room for all GPU nodes
+            self.channel_name  # Individual WebSocket connection
         )
 
         # 2. Authenticate User (via query param ?token=...)
@@ -807,7 +828,7 @@ class DashboardConsumer(AsyncWebsocketConsumer):
                     model_counts[name] = model_counts.get(name, 0) + 1
 
         return [
-            {"name": k, "providers": v}
+            {"name": k, "num_providers": v}
             for k, v in model_counts.items()
         ]
 

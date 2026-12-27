@@ -1,11 +1,18 @@
 """Views for the core module — registration, profiles, and agent tokens."""
-import logging
+from __future__ import annotations
 
+from typing import Any
+
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import DatabaseError
+from django.db import connection
 from django.utils import timezone
 from rest_framework import generics, permissions, views, status
+from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .mixins import SerializerValidationMixin
 from .models import AgentToken
@@ -15,54 +22,63 @@ from .serializers import (
     UserSerializer,
 )
 
-logger = logging.getLogger(__name__)
 User = get_user_model()
 
-
-class SafeAPIExceptionMixin:
-    """Catch unexpected server/DB errors in DRF views and return JSON 500."""
-
-    def handle_exception(self, exc):
-        """Delegate known exceptions to DRF; return JSON 500 on unexpected errors."""
-        try:
-            return super().handle_exception(exc)
-        except DatabaseError:
-            logger.exception("Database error in %s", self.__class__.__name__)
-            return Response(
-                {"error": "A database error occurred. Please try again later."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-        except Exception:
-            logger.exception("Unhandled error in %s", self.__class__.__name__)
-            return Response(
-                {"error": "An unexpected error occurred."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
-
-class RegisterView(SafeAPIExceptionMixin, generics.CreateAPIView):
+class RegisterView(generics.CreateAPIView):
     """Register a new user account."""
     queryset = User.objects.all()
     permission_classes = (permissions.AllowAny,)
     serializer_class = RegisterSerializer
 
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Allow username/password registration only in local DEBUG mode."""
+        if settings.DEBUG:
+            return super().post(request, *args, **kwargs)
+        return Response(
+            {
+                "error": (
+                    "Username/password registration is temporarily disabled. "
+                    "Please sign up with Google or GitHub."
+                )
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
-class UserProfileView(SafeAPIExceptionMixin, generics.RetrieveUpdateAPIView):
+
+class DisabledTokenObtainPairView(TokenObtainPairView):
+    """Allow username/password JWT login only in local DEBUG mode."""
+    permission_classes = (permissions.AllowAny,)
+
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Allow username/password login only in local DEBUG mode."""
+        if settings.DEBUG:
+            return super().post(request, *args, **kwargs)
+        return Response(
+            {
+                "error": (
+                    "Username/password login is temporarily disabled. "
+                    "Please sign in with Google or GitHub."
+                )
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+class UserProfileView(generics.RetrieveUpdateAPIView):
     """Retrieve or update the authenticated user's profile."""
     queryset = User.objects.all()
     permission_classes = (permissions.IsAuthenticated,)
     serializer_class = UserSerializer
 
-    def get_object(self):
+    def get_object(self) -> Any:
         """Return the current authenticated user."""
         return self.request.user
 
 
-class AgentTokenGenerateView(SafeAPIExceptionMixin, SerializerValidationMixin, views.APIView):
+class AgentTokenGenerateView(SerializerValidationMixin, views.APIView):
     """Generate a new agent token. Returns the raw token ONCE."""
     permission_classes = [permissions.IsAuthenticated]
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         """Generate a new agent token; returns the raw token once."""
         data = self.get_validated_data(AgentTokenGenerateSerializer, request.data)
         label = data.get('label') or 'Default Agent'
@@ -85,11 +101,11 @@ class AgentTokenGenerateView(SafeAPIExceptionMixin, SerializerValidationMixin, v
         }, status=status.HTTP_201_CREATED)
 
 
-class AgentTokenListView(SafeAPIExceptionMixin, views.APIView):
+class AgentTokenListView(views.APIView):
     """List all active agent tokens for the current user."""
     permission_classes = [permissions.IsAuthenticated]
 
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         """List all active agent tokens for the current user."""
         tokens = AgentToken.objects.filter(user=request.user, is_active=True)
         data = [{
@@ -102,16 +118,16 @@ class AgentTokenListView(SafeAPIExceptionMixin, views.APIView):
         return Response(data)
 
 
-class AgentTokenRevokeView(SafeAPIExceptionMixin, views.APIView):
+class AgentTokenRevokeView(views.APIView):
     """Revoke an agent token by ID."""
     permission_classes = [permissions.IsAuthenticated]
 
-    def post(self, request, token_id):
+    def post(self, request: Request, token_id: int) -> Response:
         """Revoke an agent token by ID."""
         try:
             token = AgentToken.objects.get(id=token_id, user=request.user, is_active=True)
             token.is_active = False
-            token.save(update_fields=['is_active'])
+            token.save()
             return Response({"status": "revoked", "id": token_id})
         except AgentToken.DoesNotExist:
             return Response(
@@ -120,15 +136,42 @@ class AgentTokenRevokeView(SafeAPIExceptionMixin, views.APIView):
             )
 
 
-class HealthCheckView(SafeAPIExceptionMixin, views.APIView):
+class HealthCheckView(views.APIView):
     """Health check endpoint for cron jobs and monitoring. No auth required."""
     permission_classes = [permissions.AllowAny]
 
-    def get(self, _request):
-        """Return service health status."""
-        return Response({
-            "status": "healthy",
-            "service": "GPU Connect API",
-            "timestamp": timezone.now().isoformat(),
-            "version": "2.1"
-        })
+    def get(self, _request: Request) -> Response:
+        """Return service health status including database and Redis checks."""
+        db_status = "up"
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+        except Exception:  # pylint: disable=broad-exception-caught
+            db_status = "down"
+
+        redis_status = "up"
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer is None:
+                redis_status = "down"
+            else:
+                async_to_sync(channel_layer.group_discard)(
+                    "health_check_probe", "probe"
+                )
+        except Exception:  # pylint: disable=broad-exception-caught
+            redis_status = "down"
+
+        overall_healthy = db_status == "up" and redis_status == "up"
+        return Response(
+            {
+                "status": "healthy" if overall_healthy else "degraded",
+                "service": "GPU Connect API",
+                "timestamp": timezone.now().isoformat(),
+                "version": "2.1",
+                "dependencies": {
+                    "database": db_status,
+                    "redis": redis_status,
+                },
+            },
+            status=status.HTTP_200_OK if overall_healthy else status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )

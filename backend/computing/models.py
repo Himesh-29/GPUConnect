@@ -1,5 +1,7 @@
 """Models for the computing module — GPU nodes and inference jobs."""
 from django.conf import settings
+from decimal import Decimal
+
 from django.db import models
 
 
@@ -60,3 +62,26 @@ class Job(models.Model):
 
     def __str__(self):
         return f"Job {self.id} - {self.status}"
+
+
+class GlobalConfig(models.Model):
+    """Singleton DB-backed global configuration (pricing, node heartbeat, etc.)."""
+
+    base_job_cost = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("1.00")
+    )
+    stream_surcharge = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0.05")
+    )
+    provider_share = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("1.00")
+    )
+    keep_alive_interval = models.PositiveIntegerField(default=15)
+    node_stale_threshold_seconds = models.PositiveIntegerField(default=45)
+
+    def __str__(self) -> str:
+        return (
+            f"GlobalConfig(base={self.base_job_cost}, "
+            f"stream=+{self.stream_surcharge}, provider={self.provider_share}, "
+            f"keep_alive={self.keep_alive_interval}s, stale={self.node_stale_threshold_seconds}s)"
+        )
