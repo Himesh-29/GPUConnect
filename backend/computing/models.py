@@ -64,8 +64,8 @@ class Job(models.Model):
         return f"Job {self.id} - {self.status}"
 
 
-class PricingConfig(models.Model):
-    """Singleton DB-backed pricing configuration for jobs and provider payouts."""
+class GlobalConfig(models.Model):
+    """Singleton DB-backed global configuration (pricing, node heartbeat, etc.)."""
 
     base_job_cost = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("1.00")
@@ -76,9 +76,12 @@ class PricingConfig(models.Model):
     provider_share = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("1.00")
     )
+    keep_alive_interval = models.PositiveIntegerField(default=15)
+    node_stale_threshold_seconds = models.PositiveIntegerField(default=45)
 
     def __str__(self) -> str:
         return (
-            f"PricingConfig(base={self.base_job_cost}, "
-            f"stream=+{self.stream_surcharge}, provider={self.provider_share})"
+            f"GlobalConfig(base={self.base_job_cost}, "
+            f"stream=+{self.stream_surcharge}, provider={self.provider_share}, "
+            f"keep_alive={self.keep_alive_interval}s, stale={self.node_stale_threshold_seconds}s)"
         )

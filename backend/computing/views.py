@@ -15,9 +15,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from config.config import GlobalConfigService
 from core.mixins import SerializerValidationMixin
 from .models import Job, Node, ChatSession
-from .utils import get_pricing_config
 from .serializers import (
     ChatSessionRenameSerializer,
     ChatSessionSerializer,
@@ -84,7 +84,7 @@ class JobSubmissionView(SerializerValidationMixin, views.APIView):
             )
 
         # Check Balance (DB-backed base_job_cost + stream_surcharge)
-        pricing = get_pricing_config()
+        pricing = GlobalConfigService.get_pricing()
         job_cost = pricing["base_job_cost"] + (
             pricing["stream_surcharge"] if stream else Decimal("0.00")
         )
