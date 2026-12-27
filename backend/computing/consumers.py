@@ -12,16 +12,15 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-from .utils import get_pricing_config
-
-# Nodes with no heartbeat for this long are auto-marked inactive
-NODE_STALE_THRESHOLD = timedelta(seconds=45)
+from config.config import GlobalConfigService
 
 
 def _cleanup_stale_nodes():
     """Mark nodes inactive if their last heartbeat is older than threshold."""
     from .models import Node  # pylint: disable=import-outside-toplevel
-    cutoff = timezone.now() - NODE_STALE_THRESHOLD
+    cutoff = timezone.now() - timedelta(
+        seconds=GlobalConfigService.get_node_heartbeat()["node_stale_threshold_seconds"]
+    )
     stale = Node.objects.filter(is_active=True, last_heartbeat__lt=cutoff)
     count = stale.update(is_active=False)
     if count:
@@ -114,7 +113,10 @@ class GPUConsumer(AsyncWebsocketConsumer):
         """Send periodic pings and RE-VALIDATE token to handle revocation."""
         try:
             while True:
-                await asyncio.sleep(15)
+                interval = (await database_sync_to_async(GlobalConfigService.get_node_heartbeat)())[
+                    "keep_alive_interval"
+                ]
+                await asyncio.sleep(interval)
 
                 # Re-validate token if we are registered
                 if self.auth_token:
@@ -547,7 +549,7 @@ class GPUConsumer(AsyncWebsocketConsumer):
                 logger.error("Provider user %s not found", provider_user_id)
                 return False
 
-            pricing = get_pricing_config()
+            pricing = GlobalConfigService.get_pricing()
             provider_share = pricing["provider_share"]
             base_cost = pricing["base_job_cost"]
 

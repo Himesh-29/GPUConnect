@@ -12,7 +12,7 @@ from computing.consumers import (
     GPUConsumer,
     DashboardConsumer,
 )
-from computing.utils import DEFAULT_PRICING
+from config.config import GlobalConfigService
 from computing.models import Job, Node
 
 User = get_user_model()
@@ -169,7 +169,7 @@ class TestGPUConsumerDBHelpers:
         )
         job.refresh_from_db()
         assert job.status == "COMPLETED"
-        assert job.cost == DEFAULT_PRICING["base_job_cost"]
+        assert job.cost == GlobalConfigService.get_pricing()["base_job_cost"]
         assert job.result == {"output": "hello"}
         assert job.completed_at is not None
 
@@ -186,7 +186,7 @@ class TestGPUConsumerDBHelpers:
             job.id, {"output": "result"}, self.provider.id,
         )
         self.provider.refresh_from_db()
-        assert self.provider.wallet_balance == Decimal("100.00") + DEFAULT_PRICING["provider_share"]
+        assert self.provider.wallet_balance == Decimal("100.00") + GlobalConfigService.get_pricing()["provider_share"]
 
     def test_complete_job_nonexistent(self):
         """_complete_job handles nonexistent job gracefully."""
@@ -203,7 +203,7 @@ class TestGPUConsumerDBHelpers:
         job = Job.objects.create(
             user=self.consumer_user, node=self.node,
             task_type="inference", input_data={"model": "llama2", "prompt": "hi"},
-            status="RUNNING", cost=DEFAULT_PRICING["base_job_cost"],
+            status="RUNNING", cost=GlobalConfigService.get_pricing()["base_job_cost"],
         )
         consumer = GPUConsumer()
         first = async_to_sync(consumer._complete_job)(
@@ -216,7 +216,7 @@ class TestGPUConsumerDBHelpers:
         assert second is False
         self.provider.refresh_from_db()
         job.refresh_from_db()
-        assert self.provider.wallet_balance == Decimal("100.00") + DEFAULT_PRICING["provider_share"]
+        assert self.provider.wallet_balance == Decimal("100.00") + GlobalConfigService.get_pricing()["provider_share"]
         assert job.result == {"output": "first"}
         assert CreditLog.objects.filter(user=self.provider, amount__gt=0).count() == 1
 
@@ -282,7 +282,7 @@ class TestGPUConsumerDBHelpers:
             user=self.consumer_user, node=self.node,
             task_type="inference",
             input_data={"model": "llama2", "prompt": "hello"},
-            status="COMPLETED", cost=DEFAULT_PRICING["base_job_cost"],
+            status="COMPLETED", cost=GlobalConfigService.get_pricing()["base_job_cost"],
         )
         consumer = GPUConsumer()
         data = async_to_sync(consumer._get_job_completion_data)(
@@ -309,7 +309,7 @@ class TestGPUConsumerDBHelpers:
             user=self.consumer_user, node=self.node,
             task_type="inference",
             input_data="raw string input",
-            status="COMPLETED", cost=DEFAULT_PRICING["base_job_cost"],
+            status="COMPLETED", cost=GlobalConfigService.get_pricing()["base_job_cost"],
         )
         consumer = GPUConsumer()
         data = async_to_sync(consumer._get_job_completion_data)(
@@ -614,7 +614,7 @@ class TestGPUConsumerWebSocket:
         )
         job = await database_sync_to_async(Job.objects.create)(
             user=consumer_user, node=node, task_type="inference",
-            input_data={"model": "llama3.2:latest"}, status="PENDING", cost=DEFAULT_PRICING["base_job_cost"],
+            input_data={"model": "llama3.2:latest"}, status="PENDING", cost=(await database_sync_to_async(GlobalConfigService.get_pricing)())["base_job_cost"],
         )
 
         communicator = WebsocketCommunicator(GPUConsumer.as_asgi(), "/ws/computing/")
@@ -643,7 +643,7 @@ class TestGPUConsumerWebSocket:
 
         await database_sync_to_async(provider.refresh_from_db)()
         await database_sync_to_async(job.refresh_from_db)()
-        assert provider.wallet_balance == Decimal("100.00") + DEFAULT_PRICING["provider_share"]
+        assert provider.wallet_balance == Decimal("100.00") + (await database_sync_to_async(GlobalConfigService.get_pricing)())["provider_share"]
         earned_count = await database_sync_to_async(
             CreditLog.objects.filter(user=provider, amount__gt=0).count
         )()
@@ -670,7 +670,7 @@ class TestGPUConsumerWebSocket:
         )
         job = await database_sync_to_async(Job.objects.create)(
             user=consumer_user, node=honest_node, task_type="inference",
-            input_data={"model": "llama3.2:latest"}, status="PENDING", cost=DEFAULT_PRICING["base_job_cost"],
+            input_data={"model": "llama3.2:latest"}, status="PENDING", cost=(await database_sync_to_async(GlobalConfigService.get_pricing)())["base_job_cost"],
         )
         _, attacker_token = await database_sync_to_async(AgentToken.generate)(
             attacker_provider, label="attacker",
