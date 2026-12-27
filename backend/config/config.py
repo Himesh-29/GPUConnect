@@ -40,7 +40,7 @@ class GlobalConfigService:
             cls._cache_expires_at = 0.0
 
     @classmethod
-    def __get_config(
+    def _get_config(
         cls, max_attempts: int = 5, base_delay: float = 0.1
     ) -> dict[str, dict[str, Any]]:
         """Fetch full global config from cache or DB with exponential retry and fallback."""
@@ -93,9 +93,9 @@ class GlobalConfigService:
     @classmethod
     def get_pricing(cls) -> dict[str, Decimal]:
         """Return only the pricing configuration section."""
-        return cls.__get_config()["pricing"]
+        return cls._get_config()["pricing"]
 
     @classmethod
     def get_node_heartbeat(cls) -> dict[str, int]:
         """Return only the node heartbeat configuration section."""
-        return cls.__get_config()["node_heartbeat"]
+        return cls._get_config()["node_heartbeat"]
