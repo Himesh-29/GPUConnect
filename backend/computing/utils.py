@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import datetime
+import functools
+import logging
+import time
 from decimal import Decimal
-from typing import Any
+from typing import Any, Callable, TypeVar
 
+from django.db import DatabaseError
 from django.db.models import Count, QuerySet, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
@@ -12,6 +16,42 @@ from django.utils import timezone
 from config.config import GlobalConfigService
 from payments.models import CreditLog
 from .models import Job, Node
+
+logger = logging.getLogger(__name__)
+T = TypeVar("T")
+
+
+def db_retry(
+    max_attempts: int | None = 5,
+    base_delay: float = 0.1,
+    max_delay: float = 60.0,
+) -> Callable[[Callable[..., T]], Callable[..., T]]:
+    """Retry a callable on DatabaseError with exponential backoff.
+
+    Use max_attempts=None for infinite retries on compensating rollback transactions.
+    """
+    def decorator(func: Callable[..., T]) -> Callable[..., T]:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> T:
+            attempt = 0
+            while True:
+                try:
+                    return func(*args, **kwargs)
+                except DatabaseError as exc:
+                    attempt += 1
+                    if max_attempts is not None and attempt >= max_attempts:
+                        raise
+                    delay = min(base_delay * (2 ** (attempt - 1)), max_delay)
+                    logger.warning(
+                        "DB error in %s (attempt %d): %s; retrying in %.2fs",
+                        func.__name__,
+                        attempt,
+                        exc,
+                        delay,
+                    )
+                    time.sleep(delay)
+        return wrapper
+    return decorator
 
 
 def _get_earnings_summary(

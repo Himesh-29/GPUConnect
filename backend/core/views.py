@@ -1,13 +1,14 @@
 """Views for the core module — registration, profiles, and agent tokens."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import DatabaseError, connection
 from django.utils import timezone
 from rest_framework import generics, permissions, views, status
 from rest_framework.request import Request
@@ -22,7 +23,21 @@ from .serializers import (
     UserSerializer,
 )
 
+logger = logging.getLogger(__name__)
 User = get_user_model()
+
+
+class SafeAPIExceptionMixin:
+    """Handle unexpected DatabaseError and unhandled exceptions cleanly as JSON 500."""
+
+    def handle_exception(self, exc: Exception) -> Response:
+        if isinstance(exc, DatabaseError):
+            logger.exception("Database error in %s", self.__class__.__name__)
+            return Response(
+                {"error": "A database error occurred. Please try again later."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return super().handle_exception(exc)  # type: ignore[misc]
 
 class RegisterView(generics.CreateAPIView):
     """Register a new user account."""
@@ -63,7 +78,7 @@ class DisabledTokenObtainPairView(TokenObtainPairView):
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-class UserProfileView(generics.RetrieveUpdateAPIView):
+class UserProfileView(SafeAPIExceptionMixin, generics.RetrieveUpdateAPIView):
     """Retrieve or update the authenticated user's profile."""
     queryset = User.objects.all()
     permission_classes = (permissions.IsAuthenticated,)
@@ -74,7 +89,7 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
         return self.request.user
 
 
-class AgentTokenGenerateView(SerializerValidationMixin, views.APIView):
+class AgentTokenGenerateView(SafeAPIExceptionMixin, SerializerValidationMixin, views.APIView):
     """Generate a new agent token. Returns the raw token ONCE."""
     permission_classes = [permissions.IsAuthenticated]
 
@@ -101,7 +116,7 @@ class AgentTokenGenerateView(SerializerValidationMixin, views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class AgentTokenListView(views.APIView):
+class AgentTokenListView(SafeAPIExceptionMixin, views.APIView):
     """List all active agent tokens for the current user."""
     permission_classes = [permissions.IsAuthenticated]
 
@@ -118,7 +133,7 @@ class AgentTokenListView(views.APIView):
         return Response(data)
 
 
-class AgentTokenRevokeView(views.APIView):
+class AgentTokenRevokeView(SafeAPIExceptionMixin, views.APIView):
     """Revoke an agent token by ID."""
     permission_classes = [permissions.IsAuthenticated]
 

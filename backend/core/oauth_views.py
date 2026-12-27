@@ -57,32 +57,36 @@ class OAuthCompleteView(APIView):
             logger.warning("OAuth complete called but user not authenticated")
             return HttpResponseRedirect(f"{frontend_url}/login?error=oauth_failed")
 
-        # Generate JWT tokens
-        refresh = RefreshToken.for_user(user)
-        access_token = str(refresh.access_token)
-        refresh_token = str(refresh)
+        try:
+            # Generate JWT tokens
+            refresh = RefreshToken.for_user(user)
+            access_token = str(refresh.access_token)
+            refresh_token = str(refresh)
 
-        user_data = json.dumps({
-            "id": user.id,
-            "username": user.username,
-            "email": user.email,
-        })
+            user_data = json.dumps({
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+            })
 
-        # Redirect to frontend with tokens in URL fragment (hash)
-        # Fragment is never sent to the server, so tokens stay client-side
-        fragment = urlencode({
-            "access": access_token,
-            "refresh": refresh_token,
-            "user": user_data,
-        })
+            # Redirect to frontend with tokens in URL fragment (hash)
+            # Fragment is never sent to the server, so tokens stay client-side
+            fragment = urlencode({
+                "access": access_token,
+                "refresh": refresh_token,
+                "user": user_data,
+            })
 
-        redirect_url = f"{frontend_url}/oauth/callback#{fragment}"
-        logger.info(
-            "OAuth complete for user %s, redirecting to frontend",
-            user.username,
-        )
+            redirect_url = f"{frontend_url}/oauth/callback#{fragment}"
+            logger.info(
+                "OAuth complete for user %s, redirecting to frontend",
+                user.username,
+            )
 
-        return HttpResponseRedirect(redirect_url)
+            return HttpResponseRedirect(redirect_url)
+        except Exception:
+            logger.exception("Failed to issue OAuth JWT tokens for user %s", user.id)
+            return HttpResponseRedirect(f"{frontend_url}/login?error=oauth_failed")
 
 
 class OAuthCallbackView(APIView):
@@ -103,14 +107,21 @@ class OAuthCallbackView(APIView):
                 status=401
             )
 
-        refresh = RefreshToken.for_user(user)
+        try:
+            refresh = RefreshToken.for_user(user)
 
-        return JsonResponse({
-            "access": str(refresh.access_token),
-            "refresh": str(refresh),
-            "user": {
-                "id": user.id,
-                "username": user.username,
-                "email": user.email,
-            }
-        })
+            return JsonResponse({
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+                "user": {
+                    "id": user.id,
+                    "username": user.username,
+                    "email": user.email,
+                }
+            })
+        except Exception:
+            logger.exception("Failed to issue legacy OAuth JWT tokens for user %s", user.id)
+            return JsonResponse(
+                {"error": "Failed to generate authentication tokens."},
+                status=500,
+            )
