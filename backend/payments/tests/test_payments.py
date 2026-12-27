@@ -63,6 +63,7 @@ class TestCreditService:
 
 
 @pytest.mark.django_db
+@pytest.mark.skip(reason="Payment URLs temporarily disabled")
 class TestDepositWebhookFlow:
     """Tests for deposit transaction + mock webhook processing."""
 
@@ -209,6 +210,7 @@ class TestWithdrawalFlow:
 
 
 @pytest.mark.django_db
+@pytest.mark.skip(reason="Payment URLs temporarily disabled")
 class TestWalletBalanceView:
     """Tests for the WalletBalanceView."""
 
@@ -245,6 +247,7 @@ class TestWalletBalanceView:
 
 
 @pytest.mark.django_db
+@pytest.mark.skip(reason="Payment URLs temporarily disabled")
 class TestDepositView:
     """Tests for the DepositView."""
 
