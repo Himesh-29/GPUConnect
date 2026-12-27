@@ -7,12 +7,13 @@ from decimal import Decimal
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
 from config.config import GlobalConfigService
+from .utils import db_retry
 
 
 def _cleanup_stale_nodes():
@@ -245,12 +246,20 @@ class GPUConsumer(AsyncWebsocketConsumer):
         logger.info("Job Result Received for Task %s: %s", task_id, job_status)
 
         if job_status == "success":
-            completed = await self._complete_job(
-                task_id,
-                {"output": result.get("response", "")},
-                self.provider_user_id,
-                node_id=self.node_id,
-            )
+            try:
+                completed = await self._complete_job(
+                    task_id,
+                    {"output": result.get("response", "")},
+                    self.provider_user_id,
+                    node_id=self.node_id,
+                )
+            except DatabaseError:
+                logger.error("DB unavailable while completing Job %s", task_id)
+                await self.send(json.dumps({
+                    "type": "error",
+                    "message": "Database temporarily unavailable.",
+                }))
+                return
             if completed:
                 await self._broadcast_dashboard_update()
                 await self._notify_job_completion(task_id, self.provider_user_id)
@@ -523,6 +532,7 @@ class GPUConsumer(AsyncWebsocketConsumer):
         return node_id is None or job.node.node_id == node_id
 
     @database_sync_to_async
+    @db_retry(max_attempts=5)
     def _complete_job(self, task_id, result_data, provider_user_id, node_id=None):
         """Atomically mark an assigned PENDING/RUNNING job COMPLETED and credit provider once."""
         from .models import Job  # pylint: disable=import-outside-toplevel
@@ -584,6 +594,7 @@ class GPUConsumer(AsyncWebsocketConsumer):
         return True
 
     @database_sync_to_async
+    @db_retry(max_attempts=None)
     def _fail_job(self, task_id, error_data, provider_user_id=None, node_id=None):
         """Atomically mark an assigned PENDING/RUNNING job as FAILED and refund consumer."""
         from .models import Job  # pylint: disable=import-outside-toplevel
@@ -652,7 +663,7 @@ class DashboardConsumer(AsyncWebsocketConsumer):
                     "Dashboard WS: User %s connected", user.username,
                 )
 
-        self.provider_days = 30
+        self.provider_days = 30  # Default lookback window (in days) for provider stats
         await self.accept()
 
         # 3. Send Initial Public Snapshot
