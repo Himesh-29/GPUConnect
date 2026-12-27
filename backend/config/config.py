@@ -50,39 +50,34 @@ class GlobalConfigService:
                 return cls._cached_config
 
         from computing.models import GlobalConfig  # pylint: disable=import-outside-toplevel
+        from computing.utils import db_retry  # pylint: disable=import-outside-toplevel
 
-        result: dict[str, dict[str, Any]] | None = None
-        for attempt in range(max_attempts):
-            try:
-                config = GlobalConfig.objects.get(pk=1)
-                result = {
-                    "pricing": {
-                        "base_job_cost": config.base_job_cost,
-                        "stream_surcharge": config.stream_surcharge,
-                        "provider_share": config.provider_share,
-                    },
-                    "node_heartbeat": {
-                        "keep_alive_interval": config.keep_alive_interval,
-                        "node_stale_threshold_seconds": config.node_stale_threshold_seconds,
-                    },
-                }
-                break
-            except GlobalConfig.DoesNotExist:
-                logger.warning("GlobalConfig(pk=1) not found; using default global config.")
-                result = {k: dict(v) for k, v in DEFAULT_GLOBAL_CONFIG.items()}
-                break
-            except DatabaseError as exc:
-                if attempt == max_attempts - 1:
-                    logger.warning(
-                        "Database unavailable after %d attempts (%s); using default global config.",
-                        max_attempts,
-                        exc,
-                    )
-                    result = {k: dict(v) for k, v in DEFAULT_GLOBAL_CONFIG.items()}
-                    break
-                time.sleep(base_delay * (2 ** attempt))
+        @db_retry(max_attempts=max_attempts, base_delay=base_delay)
+        def _fetch() -> dict[str, dict[str, Any]]:
+            config = GlobalConfig.objects.get(pk=1)
+            return {
+                "pricing": {
+                    "base_job_cost": config.base_job_cost,
+                    "stream_surcharge": config.stream_surcharge,
+                    "provider_share": config.provider_share,
+                },
+                "node_heartbeat": {
+                    "keep_alive_interval": config.keep_alive_interval,
+                    "node_stale_threshold_seconds": config.node_stale_threshold_seconds,
+                },
+            }
 
-        if result is None:
+        try:
+            result = _fetch()
+        except GlobalConfig.DoesNotExist:
+            logger.warning("GlobalConfig(pk=1) not found; using default global config.")
+            result = {k: dict(v) for k, v in DEFAULT_GLOBAL_CONFIG.items()}
+        except DatabaseError as exc:
+            logger.warning(
+                "Database unavailable after %d attempts (%s); using default global config.",
+                max_attempts,
+                exc,
+            )
             result = {k: dict(v) for k, v in DEFAULT_GLOBAL_CONFIG.items()}
 
         with cls._lock:

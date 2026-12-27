@@ -1,5 +1,8 @@
 """Tests for core views (auth, profile, health check, agent tokens)."""
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -69,6 +72,14 @@ class UserProfileViewTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.email, 'newemail@example.com')
 
+    def test_profile_db_error_returns_500(self):
+        """Unhandled DatabaseError in generic view returns JSON 500."""
+        self.client.force_authenticate(user=self.user)
+        with patch('core.views.UserProfileView.get_object', side_effect=DatabaseError('db error')):
+            response = self.client.get('/api/core/profile/')
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        self.assertIn('error', response.data)
+
 
 class AgentTokenGenerateViewTests(TestCase):
     """Test agent token generation."""
@@ -119,6 +130,17 @@ class AgentTokenGenerateViewTests(TestCase):
         self.assertEqual(
             response.status_code, status.HTTP_400_BAD_REQUEST,
         )
+        self.assertIn('error', response.data)
+
+    def test_generate_token_db_error_returns_500(self):
+        """Database error during token generation returns JSON 500."""
+        with patch('core.views.AgentToken.generate', side_effect=DatabaseError('db down')):
+            response = self.client.post(
+                '/api/core/agent-token/generate/',
+                {'label': 'My Agent'},
+                format='json',
+            )
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
         self.assertIn('error', response.data)
 
     def test_generate_token_requires_auth(self):
@@ -181,6 +203,13 @@ class AgentTokenListViewTests(TestCase):
         self.assertEqual(
             response.status_code, status.HTTP_401_UNAUTHORIZED,
         )
+
+    def test_list_tokens_db_error_returns_500(self):
+        """Database error while listing tokens returns JSON 500."""
+        with patch('core.views.AgentToken.objects.filter', side_effect=DatabaseError('db down')):
+            response = self.client.get('/api/core/agent-token/list/')
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        self.assertIn('error', response.data)
 
 
 class AgentTokenRevokeViewTests(TestCase):

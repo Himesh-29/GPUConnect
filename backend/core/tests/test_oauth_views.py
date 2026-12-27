@@ -1,5 +1,7 @@
 """Tests for OAuth views (OAuthCompleteView, OAuthCallbackView)."""
 
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase, RequestFactory, override_settings
 
@@ -42,6 +44,16 @@ class OAuthCompleteViewTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("error=oauth_failed", response.url)
 
+    def test_token_generation_error_redirects_to_login_error(self):
+        """Unexpected token generation error redirects to login with error."""
+        request = self.factory.get("/api/auth/oauth/complete/")
+        request.user = self.user
+        request.session = {}
+        with patch("core.oauth_views.RefreshToken.for_user", side_effect=RuntimeError("jwt error")):
+            response = OAuthCompleteView.as_view()(request)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("http://testfrontend.local/login?error=oauth_failed", response.url)
+
 
 @override_settings(FRONTEND_URL="http://testfrontend.local")
 class OAuthCallbackViewTests(TestCase):
@@ -78,6 +90,18 @@ class OAuthCallbackViewTests(TestCase):
         request.session = {}
         response = OAuthCallbackView.as_view()(request)
         self.assertEqual(response.status_code, 401)
+        import json
+        data = json.loads(response.content)
+        self.assertIn("error", data)
+
+    def test_token_generation_error_returns_500(self):
+        """Unexpected token generation error returns JSON 500."""
+        request = self.factory.get("/api/auth/oauth/callback/")
+        request.user = self.user
+        request.session = {}
+        with patch("core.oauth_views.RefreshToken.for_user", side_effect=RuntimeError("jwt error")):
+            response = OAuthCallbackView.as_view()(request)
+        self.assertEqual(response.status_code, 500)
         import json
         data = json.loads(response.content)
         self.assertIn("error", data)
