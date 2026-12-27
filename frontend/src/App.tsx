@@ -104,8 +104,8 @@ const Marketplace = () => {
                 </div>
                 <div style={{ display: 'flex', gap: '24px' }}>
                   <div>
-                    <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--accent)' }}>{m.providers}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Provider{m.providers > 1 ? 's' : ''}</div>
+                    <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--accent)' }}>{m.num_providers}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Provider{m.num_providers > 1 ? 's' : ''}</div>
                   </div>
                   <div>
                     <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>$1.00</div>
@@ -130,7 +130,7 @@ const Marketplace = () => {
         )}
 
         <div style={{ textAlign: 'center', marginTop: '40px', color: 'var(--text-muted)', fontSize: '13px' }}>
-          <strong style={{ color: 'var(--text-secondary)' }}>{models.reduce((acc, M) => acc + M.providers, 0) || 0}</strong> nodes providing models
+          <strong style={{ color: 'var(--text-secondary)' }}>{models.reduce((acc, M) => acc + M.num_providers, 0) || 0}</strong> nodes providing models
         </div>
       </div>
     </section>

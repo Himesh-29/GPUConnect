@@ -108,7 +108,7 @@ class GPUConsumer(AsyncWebsocketConsumer):
                     name = m
                 if name:
                     model_counts[name] = model_counts.get(name, 0) + 1
-        return [{"name": k, "providers": v} for k, v in model_counts.items()]
+        return [{"name": k, "num_providers": v} for k, v in model_counts.items()]
 
     async def _keep_alive(self):
         """Send periodic pings and RE-VALIDATE token to handle revocation."""
@@ -810,7 +810,7 @@ class DashboardConsumer(AsyncWebsocketConsumer):
                     model_counts[name] = model_counts.get(name, 0) + 1
 
         return [
-            {"name": k, "providers": v}
+            {"name": k, "num_providers": v}
             for k, v in model_counts.items()
         ]
 

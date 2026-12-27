@@ -69,7 +69,7 @@ class TestGPUConsumerSyncHelpers:
         consumer = GPUConsumer()
         models = consumer._get_models_sync_shared()
         llama_entry = next(m for m in models if m["name"] == "llama2")
-        assert llama_entry["providers"] == 2
+        assert llama_entry["num_providers"] == 2
 
     def test_get_models_sync_shared_empty_gpu_info(self):
         """Nodes with empty gpu_info return no models."""

@@ -202,7 +202,7 @@ const LiveModels = () => {
             }}>
               <div style={{ fontWeight: 600, fontSize: '14px', marginBottom: '4px', color: 'var(--text-primary)' }}>{m.name}</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '12px', color: 'var(--accent)' }}>{m.providers} Provider{m.providers > 1 ? 's' : ''}</span>
+                <span style={{ fontSize: '12px', color: 'var(--accent)' }}>{m.num_providers} Provider{m.num_providers > 1 ? 's' : ''}</span>
                 <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>$1.00/job</span>
               </div>
             </div>
@@ -1116,7 +1116,7 @@ const PlaygroundDashboard = ({ token }: { token: string | null }) => {
                       >
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                           <span style={{ fontWeight: 600, fontSize: '13px' }}>{m.name}</span>
-                          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{m.providers} node{m.providers > 1 ? 's' : ''} active</span>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{m.num_providers} node{m.num_providers > 1 ? 's' : ''} active</span>
                         </div>
                         <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--success)' }}>$1.00</span>
                       </button>
