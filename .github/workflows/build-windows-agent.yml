@@ -13,6 +13,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install dependencies
+        run: pip install pyinstaller -r agent/requirements.txt
+
       - name: Build Windows agent
         shell: cmd
         run: .\make.bat agent
@@ -20,4 +23,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: gpu-connect-agent-windows
-          path: frontend/public/downloads/gpu-connect-agent.exe
+          path: frontend/public/downloads/gpu-connect.exe
