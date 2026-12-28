@@ -43,7 +43,15 @@ const Navigation = ({ toggleMenu, isMenuOpen }: any) => {
         </Link>
 
         <button className="mobile-menu-btn" onClick={toggleMenu} aria-label="Toggle Menu">
-          <span className="bar" /><span className="bar" /><span className="bar" />
+          {isMenuOpen ? (
+            <span style={{ fontSize: '1.25rem', color: 'white', fontWeight: 800 }}>✕</span>
+          ) : (
+            <>
+              <span className="bar" />
+              <span className="bar" />
+              <span className="bar" />
+            </>
+          )}
         </button>
 
         <div className={`nav-links ${isMenuOpen ? 'active' : ''}`}>
@@ -74,9 +82,9 @@ const Navigation = ({ toggleMenu, isMenuOpen }: any) => {
 /* ===== Live Models Marketplace ===== */
 const Marketplace = () => {
   const { models, loading } = useDashboard();
-  
+
   // No polling needed! models are streaming.
-  
+
   return (
     <section id="marketplace" className="section-padding bg-dark-alt">
       <div className="container">
@@ -238,7 +246,7 @@ const IntegrateSection = () => (
 /* ===== Landing Page ===== */
 const LandingPage = () => {
   const { stats } = useDashboard();
-  
+
   return (
     <>
       {/* Hero */}
