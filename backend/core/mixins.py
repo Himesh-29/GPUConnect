@@ -1,9 +1,28 @@
 """Shared view mixins for DRF API views."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
+from django.db import DatabaseError
+from rest_framework import status
+from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
+
+logger = logging.getLogger(__name__)
+
+
+class SafeAPIExceptionMixin:
+    """Handle unexpected DatabaseError and unhandled exceptions cleanly as JSON 500."""
+
+    def handle_exception(self, exc: Exception) -> Response:
+        if isinstance(exc, DatabaseError):
+            logger.exception("Database error in %s", self.__class__.__name__)
+            return Response(
+                {"error": "A database error occurred. Please try again later."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return super().handle_exception(exc)  # type: ignore[misc]
 
 
 class SerializerValidationMixin:

@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
+from core.mixins import SafeAPIExceptionMixin
 from .models import Transaction, CreditLog
 from .serializers import TransactionSerializer, CreditLogSerializer
 from .services import CreditService
@@ -42,7 +43,7 @@ class HasValidWebhookSignature(permissions.BasePermission):
         return hmac.compare_digest(signature, expected)
 
 
-class WalletBalanceView(APIView):
+class WalletBalanceView(SafeAPIExceptionMixin, APIView):
     """Return the user's wallet balance and credit log history."""
 
     permission_classes = (permissions.IsAuthenticated,)
@@ -57,7 +58,7 @@ class WalletBalanceView(APIView):
         })
 
 
-class DepositView(generics.CreateAPIView):
+class DepositView(SafeAPIExceptionMixin, generics.CreateAPIView):
     """Create a new deposit transaction."""
 
     queryset = Transaction.objects.all()
@@ -70,7 +71,7 @@ class DepositView(generics.CreateAPIView):
         serializer.save(user=self.request.user, type='DEPOSIT', status='PENDING')
 
 
-class MockPaymentWebhookView(APIView):
+class MockPaymentWebhookView(SafeAPIExceptionMixin, APIView):
     """
     Simulates a webhook from Stripe/Razorpay to confirm payment.
     Requires a valid HMAC-SHA256 signature via X-Webhook-Signature.
