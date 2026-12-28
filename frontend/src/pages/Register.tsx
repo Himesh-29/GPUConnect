@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Navigate, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import './Auth.css';
@@ -38,6 +38,10 @@ export const Register: React.FC = () => {
       }
     }
   };
+
+  if (!import.meta.env.DEV) {
+    return <Navigate to="/login" replace />;
+  }
 
   return (
     <div className="auth-page">
