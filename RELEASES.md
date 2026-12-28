@@ -1,6 +1,33 @@
 # GPU Connect Releases
 
-## [v1.2.0](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.2.0) — Security Patch & Platform Updates Latest
+## [v1.2.1](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.2.1) — Reliability, Global Config & Agent Packaging Latest
+
+**Release Date**: December 28, 2026
+
+### Features & Architecture
+- **Centralized `GlobalConfigService` (`backend/config/config.py`)**: Replaced hardcoded pricing/heartbeat constants with a DB-backed `GlobalConfig` singleton (`base_job_cost`, `stream_surcharge`, `provider_share`, `keep_alive_interval`, `node_stale_threshold_seconds`), a **5-minute thread-safe TTL cache**, 5x exponential retry on `DatabaseError`, and scoped `get_pricing()` / `get_node_heartbeat()` accessors.
+- **Resilient DB Retries & Compensating Refunds (`backend/computing/utils.py`, `consumers.py`, `tasks.py`)**:
+  - Added `@db_retry(max_attempts=5)` for normal DB operations and `@db_retry(max_attempts=None)` (infinite exponential backoff) for compensating consumer refunds in `_fail_job`.
+  - Wrapped WebSocket job dispatch in `transaction.atomic()` + `transaction.on_commit(...)` in `computing/views.py` and `computing/tasks.py`.
+  - Fixed PostgreSQL `FOR UPDATE cannot be applied to the nullable side of an outer join` in `_complete_job` / `_fail_job` using `select_for_update(of=("self",))`.
+- **Centralized View Mixins (`backend/core/mixins.py`)**: Added `SafeAPIExceptionMixin` (clean JSON 500 on unexpected `DatabaseError`) and `SerializerValidationMixin` (consistent HTTP 400 validation) across `core`, `computing`, and `payments` views, plus `JobReadSerializer` for job reads.
+- **Health Check & Auth Hardening**:
+  - Updated `HealthCheckView` (`backend/core/views.py`) to probe PostgreSQL (`SELECT 1`) and Redis (`group_discard`) and return HTTP `500` when degraded.
+  - Gated username/password registration & login to local dev (`settings.DEBUG` / `import.meta.env.DEV`), keeping production OAuth-only.
+  - Disabled unused `/api/payments/` and stats REST routes in favor of WebSocket `DashboardContext`.
+
+### Refactoring & Consistency
+- Renamed `node_id` as primary key on `Node` (`0003_remove_node_id_alter_node_node_id.py`), `session_id` → `chat_session_id`, `SessionListView`/`SessionDetailView` → `ChatSessionListView`/`ChatSessionDetailView`, and `providers` → `num_providers` across backend and frontend.
+- Split `get_provider_stats` into smaller single-purpose helpers with unit tests (`ProviderStatsHelperTests`), added Python type annotations across backend views/services/utils, and added `MD5PasswordHasher` + cache-clearing fixtures in `backend/conftest.py` for fast test runs.
+
+### Agent & Documentation
+- Added `aiohttp` to `agent/requirements.txt`, `GPU_CONNECT_ENV=local` support in `agent/agent_ollama.py`, and `agent.err.log` output in `agent/macos/install.sh`.
+- Rebuilt Linux and macOS agent packages in `frontend/public/downloads/`.
+- Updated `INSTALLATION.md`, `agent/macos/README.md`, and `gpu_connect_lld.html`.
+
+---
+
+## [v1.2.0](https://github.com/Himesh-29/GPUConnect/releases/tag/v1.2.0) — Security Patch & Platform Updates
 
 **Release Date**: December 23, 2026
 
