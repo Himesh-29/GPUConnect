@@ -16,7 +16,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from config.config import GlobalConfigService
-from core.mixins import SerializerValidationMixin
+from core.mixins import SafeAPIExceptionMixin, SerializerValidationMixin
 from .models import Job, Node, ChatSession
 from .serializers import (
     ChatSessionRenameSerializer,
@@ -48,7 +48,7 @@ def _select_target_node(other_nodes: QuerySet[Node], model: str) -> Node | None:
     return nodes[0] if nodes else None
 
 
-class JobSubmissionView(SerializerValidationMixin, views.APIView):
+class JobSubmissionView(SafeAPIExceptionMixin, SerializerValidationMixin, views.APIView):
     """Submit a new GPU inference job."""
     permission_classes = [IsAuthenticated]
 
@@ -134,7 +134,7 @@ class JobSubmissionView(SerializerValidationMixin, views.APIView):
             return Response({"status": "submitted", "job_id": job.id}, status=status.HTTP_201_CREATED)
 
 
-class JobDetailView(views.APIView):
+class JobDetailView(SafeAPIExceptionMixin, views.APIView):
     """Retrieve details for a single job."""
     permission_classes = [IsAuthenticated]
 
@@ -147,7 +147,7 @@ class JobDetailView(views.APIView):
         return Response(JobReadSerializer(job).data)
 
 
-class JobListView(views.APIView):
+class JobListView(SafeAPIExceptionMixin, views.APIView):
     """List all jobs for the authenticated user."""
     permission_classes = [IsAuthenticated]
 
@@ -157,7 +157,7 @@ class JobListView(views.APIView):
         return Response(JobReadSerializer(jobs, many=True).data)
 
 
-class ChatSessionListView(SerializerValidationMixin, views.APIView):
+class ChatSessionListView(SafeAPIExceptionMixin, SerializerValidationMixin, views.APIView):
     """List and create Chat Sessions."""
     permission_classes = [IsAuthenticated]
 
@@ -202,7 +202,7 @@ class ChatSessionListView(SerializerValidationMixin, views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ChatSessionDetailView(SerializerValidationMixin, views.APIView):
+class ChatSessionDetailView(SafeAPIExceptionMixin, SerializerValidationMixin, views.APIView):
     """Retrieve, update or delete a specific Chat Session."""
     permission_classes = [IsAuthenticated]
 

@@ -15,7 +15,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from .mixins import SerializerValidationMixin
+from .mixins import SafeAPIExceptionMixin, SerializerValidationMixin
 from .models import AgentToken
 from .serializers import (
     AgentTokenGenerateSerializer,
@@ -23,21 +23,7 @@ from .serializers import (
     UserSerializer,
 )
 
-logger = logging.getLogger(__name__)
 User = get_user_model()
-
-
-class SafeAPIExceptionMixin:
-    """Handle unexpected DatabaseError and unhandled exceptions cleanly as JSON 500."""
-
-    def handle_exception(self, exc: Exception) -> Response:
-        if isinstance(exc, DatabaseError):
-            logger.exception("Database error in %s", self.__class__.__name__)
-            return Response(
-                {"error": "A database error occurred. Please try again later."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-        return super().handle_exception(exc)  # type: ignore[misc]
 
 class RegisterView(generics.CreateAPIView):
     """Register a new user account."""
